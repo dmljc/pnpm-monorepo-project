@@ -7,7 +7,7 @@ const UPDATE_INTERVAL_MS = 1000;
 const PANEL_TOP_PX = 52;
 
 /**
- * 性能面板。显示帧率、绘制量和画面尺寸。
+ * 性能面板。显示帧率、绘制量、模型大小和画面尺寸。
  * 由渲染循环每帧记一次，大约每秒改一次文字。
  */
 export class PerformancePanel {
@@ -23,6 +23,9 @@ export class PerformancePanel {
     /** 三角形数值 */
     private readonly trianglesNode: HTMLSpanElement;
 
+    /** 模型文件大小 */
+    private readonly modelNode: HTMLSpanElement;
+
     /** 像素比数值 */
     private readonly ratioNode: HTMLSpanElement;
 
@@ -37,10 +40,12 @@ export class PerformancePanel {
 
     constructor() {
         this.root = document.createElement("div");
+        this.root.dataset.performancePanel = "true";
         applyPanelStyle(this.root);
         this.fpsNode = this.addRow("帧率");
         this.callsNode = this.addRow("绘制次数");
         this.trianglesNode = this.addRow("三角形");
+        this.modelNode = this.addRow("当前模型大小");
         this.ratioNode = this.addRow("像素比");
         this.canvasNode = this.addRow("画布尺寸");
     }
@@ -86,6 +91,15 @@ export class PerformancePanel {
         setText(this.trianglesNode, formatWan(renderer.info.render.triangles));
         setText(this.ratioNode, ratio > 0 ? `${ratio.toFixed(2)} 倍` : "—");
         setText(this.canvasNode, `${cssWidth}×${cssHeight} 像素`);
+    }
+
+    /**
+     * 写入当前场景里模型文件的大小。
+     *
+     * @param bytes - 已加入场景的模型文件字节数
+     */
+    public setModelBytes(bytes: number): void {
+        setText(this.modelNode, bytes > 0 ? formatMegabytes(bytes) : "—");
     }
 
     /**
@@ -170,4 +184,17 @@ function formatCount(value: number): string {
  */
 function formatWan(value: number): string {
     return `${Math.round(value / 10000)} 万`;
+}
+
+/**
+ * 字节数换成 MB。不足 10MB 时保留一位小数。
+ *
+ * @param bytes - 文件字节数
+ * @returns 带单位的大小
+ */
+function formatMegabytes(bytes: number): string {
+    const megabytes = bytes / (1024 * 1024);
+    const text =
+        megabytes < 10 ? megabytes.toFixed(1) : String(Math.round(megabytes));
+    return `${text} MB`;
 }

@@ -101,6 +101,8 @@ export interface ModelLoadResult {
     gltf: GLTF;
     /** 模型 URL */
     url: string;
+    /** 模型文件字节数。读不到时为 0 */
+    bytes: number;
 }
 
 /**
@@ -246,13 +248,25 @@ export class ModelLoader {
         }
 
         return new Promise((resolve, reject) => {
+            let reportedBytes = 0;
             this.gltfLoader.load(
                 url,
                 (gltf: GLTF) => {
-                    void this.finishLoad(gltf, url, useCache, resolve, reject);
+                    const bytes = modelFileBytes(url, reportedBytes);
+                    void this.finishLoad(
+                        gltf,
+                        url,
+                        useCache,
+                        bytes,
+                        resolve,
+                        reject,
+                    );
                 },
-                // 进度回调（已由 LoadingManager 处理）
-                undefined,
+                (event) => {
+                    if (event.lengthComputable && event.total > 0) {
+                        reportedBytes = event.total;
+                    }
+                },
                 (error) => {
                     reject(
                         new Error(`Failed to load model: ${url} - ${error}`),
@@ -268,6 +282,7 @@ export class ModelLoader {
      * @param gltf - 已经解析完成的 glTF
      * @param url - 模型地址
      * @param useCache - 是否写入加载缓存
+     * @param bytes - 模型文件字节数
      * @param resolve - 加载成功回调
      * @param reject - 加载失败回调
      */
@@ -275,6 +290,7 @@ export class ModelLoader {
         gltf: GLTF,
         url: string,
         useCache: boolean,
+        bytes: number,
         resolve: (result: ModelLoadResult) => void,
         reject: (error: Error) => void,
     ): Promise<void> {
@@ -303,6 +319,7 @@ export class ModelLoader {
                 model: gltf.scene,
                 gltf,
                 url,
+                bytes,
             };
 
             if (useCache) {
@@ -423,4 +440,28 @@ export class ModelLoader {
         // 销毁加载管理器
         this.loadingManager?.dispose();
     }
+}
+
+/**
+ * 读取模型文件的字节数。优先用浏览器记录的解码后大小。
+ *
+ * @param url - 模型地址
+ * @param reportedTotal - 下载进度里带上的总字节数
+ * @returns 文件字节数。两边都没有时返回 0
+ */
+function modelFileBytes(url: string, reportedTotal: number): number {
+    const pathname = new URL(url, window.location.href).pathname;
+    const entries = performance.getEntriesByType(
+        "resource",
+    ) as PerformanceResourceTiming[];
+    const matched = entries.filter((entry) => {
+        try {
+            return new URL(entry.name).pathname === pathname;
+        } catch {
+            return false;
+        }
+    });
+    const decoded = matched[matched.length - 1]?.decodedBodySize ?? 0;
+    if (decoded > 0) return decoded;
+    return reportedTotal > 0 ? reportedTotal : 0;
 }

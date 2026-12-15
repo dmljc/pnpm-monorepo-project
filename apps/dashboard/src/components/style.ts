@@ -47,3 +47,28 @@ export const loadFillStyle: CSSProperties = {
     height: "100%",
     background: "#4ade80",
 };
+
+/** 场景切换按钮。具体纵向位置由页面按性能面板底部计算。 */
+export const sceneBarStyle: CSSProperties = {
+    position: "fixed",
+    left: 0,
+    zIndex: 4,
+    display: "flex",
+    gap: 8,
+};
+
+export const sceneButtonStyle: CSSProperties = {
+    padding: "8px 12px",
+    border: "1px solid rgba(255, 255, 255, 0.16)",
+    borderRadius: 6,
+    background: "rgba(0, 0, 0, 0.72)",
+    color: "#f4f4f5",
+    font: "13px/18px ui-monospace, SFMono-Regular, Menlo, monospace",
+    cursor: "pointer",
+};
+
+export const sceneButtonActiveStyle: CSSProperties = {
+    border: "1px solid transparent",
+    background: "#4ade80",
+    color: "#052e16",
+};

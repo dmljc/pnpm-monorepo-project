@@ -3,6 +3,7 @@ import {
     Scene,
     PerspectiveCamera,
     NoToneMapping,
+    SRGBColorSpace,
     Timer,
 } from "three";
 import { RENDERER_DEFAULTS } from "../config/constants";
@@ -79,8 +80,8 @@ export class RenderEngine {
                 RENDERER_DEFAULTS.CONTEXT_ATTRIBUTES.antialias,
         });
 
-        // 输出配置（保持最简）
-        renderer.outputColorSpace = RENDERER_DEFAULTS.OUTPUT.colorSpace;
+        // 输出到屏幕用 sRGB。线性空间直接显示会让画面发暗。
+        renderer.outputColorSpace = SRGBColorSpace;
         renderer.toneMapping = NoToneMapping;
 
         this.container.appendChild(renderer.domElement);

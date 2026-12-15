@@ -1,3 +1,5 @@
+import { SRGBColorSpace } from "three";
+
 /**
  * Three.js 基础封装常量定义
  * @packageDocumentation
@@ -18,7 +20,7 @@ export const RENDERER_DEFAULTS = {
 
     /** 渲染器输出配置 */
     OUTPUT: {
-        colorSpace: "srgb-linear" as const,
+        colorSpace: SRGBColorSpace,
         toneMapping: "acesfilmic" as const,
         toneMappingExposure: 1.0,
     },
