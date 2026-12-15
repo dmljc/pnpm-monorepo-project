@@ -30,4 +30,9 @@ export interface TthreeConfig {
     onLoadError?: (url: string, error: Error) => void;
     /** 是否启用 Stats 性能监测（默认 false） */
     showStats?: boolean;
+    /**
+     * 加载后按材质合并网格（默认 true）。
+     * 透明网格保持独立。模型带蒙皮或动画时跳过。
+     */
+    mergeMeshesByMaterial?: boolean;
 }

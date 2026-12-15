@@ -19,6 +19,8 @@ export interface AssetLoadConfig {
     onLoadComplete?: () => void;
     /** 加载错误回调 */
     onLoadError?: (url: string, error: Error) => void;
+    /** 加载后按材质合并网格（默认 true） */
+    mergeMeshesByMaterial?: boolean;
 }
 
 /**
@@ -78,6 +80,7 @@ export class AssetLoadManager {
                 this.config.onLoadComplete?.();
             },
             onLoadError: this.config.onLoadError,
+            mergeMeshesByMaterial: this.config.mergeMeshesByMaterial,
         });
 
         if (this.disposed) {

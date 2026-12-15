@@ -1,9 +1,58 @@
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
 import { Group, Object3D } from "three";
 import type { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
-import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
 import { LoadingManager, type LoadingProgress } from "./LoadingManager";
+import { mergeMeshesByMaterial } from "./mergeMeshesByMaterial";
+import { releaseStaticGeometryCpu } from "./releaseStaticGeometryCpu";
 import { disposeObject } from "../utils";
+
+interface GltfParserResources {
+    cache?: { removeAll?: () => void };
+    associations?: { clear: () => void };
+    primitiveCache?: unknown;
+    nodeCache?: unknown;
+    meshCache?: { refs: unknown; uses: unknown };
+    cameraCache?: { refs: unknown; uses: unknown };
+    lightCache?: { refs: unknown; uses: unknown };
+    sourceCache?: unknown;
+    textureCache?: unknown;
+    json?: unknown;
+    extensions?: Record<string, { body?: ArrayBuffer | null } | undefined>;
+    plugins?: unknown;
+    options?: unknown;
+}
+
+/**
+ * 丢掉 glTF 解析器持有的原始二进制和节点缓存。
+ * 场景里的网格会继续持有自己的顶点，材质纹理也不经过这里。
+ *
+ * @param gltf - 已经解析完成的 glTF
+ */
+function releaseLoadedGltf(gltf: GLTF): void {
+    const record = gltf as unknown as { parser?: GltfParserResources };
+    const parser = record.parser;
+    if (!parser) return;
+
+    // BIN 块同时挂在扩展和 cache 的 buffer:0 上，只清一边回收不掉。
+    const binary = parser.extensions?.KHR_binary_glTF;
+    if (binary) binary.body = null;
+
+    parser.cache?.removeAll?.();
+    parser.associations?.clear();
+    parser.primitiveCache = {};
+    parser.nodeCache = {};
+    parser.meshCache = { refs: {}, uses: {} };
+    parser.cameraCache = { refs: {}, uses: {} };
+    parser.lightCache = { refs: {}, uses: {} };
+    parser.sourceCache = {};
+    parser.textureCache = {};
+    parser.json = undefined;
+    parser.extensions = {};
+    parser.plugins = {};
+    parser.options = undefined;
+    // gltf.parser 还指着这个对象，字段清空后也要把它摘掉。
+    record.parser = undefined;
+}
 
 /**
  * 模型加载进度回调
@@ -35,6 +84,11 @@ export interface ModelLoaderConfig {
     onLoadComplete?: () => void;
     /** 加载错误回调 */
     onLoadError?: (url: string, error: Error) => void;
+    /**
+     * 加载后按材质合并网格（默认 true）。
+     * 透明网格保持独立。存在蒙皮时跳过整棵模型。
+     */
+    mergeMeshesByMaterial?: boolean;
 }
 
 /**
@@ -99,12 +153,17 @@ export class ModelLoader {
     /** 已加载的模型缓存 */
     private cache: Map<string, ModelLoadResult> = new Map();
 
+    /** 加载配置 */
+    private config: ModelLoaderConfig;
+
     /**
      * 创建 ModelLoader 实例
      *
      * @param config - 模型加载器配置选项
      */
     constructor(config: ModelLoaderConfig = {}) {
+        this.config = config;
+
         // 自动创建加载管理器
         this.loadingManager = new LoadingManager({
             onStart: (url: string) => {
@@ -118,10 +177,6 @@ export class ModelLoader {
                     total: progress.total,
                     progress: progress.progress,
                 });
-            },
-            onLoad: () => {
-                // 调用用户的完成回调
-                config.onLoadComplete?.();
             },
             onError: (url: string, error?: Error) => {
                 config.onLoadError?.(
@@ -194,18 +249,7 @@ export class ModelLoader {
             this.gltfLoader.load(
                 url,
                 (gltf: GLTF) => {
-                    const result: ModelLoadResult = {
-                        model: gltf.scene,
-                        gltf,
-                        url,
-                    };
-
-                    // 缓存模型
-                    if (useCache) {
-                        this.cache.set(url, result);
-                    }
-
-                    resolve(result);
+                    void this.finishLoad(gltf, url, useCache, resolve, reject);
                 },
                 // 进度回调（已由 LoadingManager 处理）
                 undefined,
@@ -216,6 +260,64 @@ export class ModelLoader {
                 },
             );
         });
+    }
+
+    /**
+     * 合并网格后再把结果交给调用方，避免完成回调早于合并结束。
+     *
+     * @param gltf - 已经解析完成的 glTF
+     * @param url - 模型地址
+     * @param useCache - 是否写入加载缓存
+     * @param resolve - 加载成功回调
+     * @param reject - 加载失败回调
+     */
+    private async finishLoad(
+        gltf: GLTF,
+        url: string,
+        useCache: boolean,
+        resolve: (result: ModelLoadResult) => void,
+        reject: (error: Error) => void,
+    ): Promise<void> {
+        try {
+            // 顶点已经在各个网格上。先放开整包 glb，再开始合并，避免原始文件和合并结果叠在一起。
+            releaseLoadedGltf(gltf);
+            // 让出一次事件循环，浏览器才有机会先回收刚放开的原始缓冲。
+            await new Promise((resolve) => setTimeout(resolve, 0));
+
+            // 带动画的模型跳过合并，剪辑仍然作用在原来的节点上。
+            if (
+                this.config.mergeMeshesByMaterial !== false &&
+                gltf.animations.length === 0
+            ) {
+                const merged = await mergeMeshesByMaterial(gltf.scene);
+                if (merged !== gltf.scene) {
+                    gltf.scene = merged as GLTF["scene"];
+                    gltf.scenes = [gltf.scene];
+                }
+            }
+
+            // 等渲染器把顶点传上显卡后，再丢掉这份 CPU 副本。
+            releaseStaticGeometryCpu(gltf.scene);
+
+            const result: ModelLoadResult = {
+                model: gltf.scene,
+                gltf,
+                url,
+            };
+
+            if (useCache) {
+                this.cache.set(url, result);
+            }
+
+            this.config.onLoadComplete?.();
+            resolve(result);
+        } catch (error) {
+            reject(
+                error instanceof Error
+                    ? error
+                    : new Error(`Failed to merge model: ${url}`),
+            );
+        }
     }
 
     /**

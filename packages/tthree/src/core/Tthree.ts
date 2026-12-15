@@ -333,6 +333,7 @@ export class Tthree {
                         }
                     },
                     onLoadError: config?.onLoadError,
+                    mergeMeshesByMaterial: config?.mergeMeshesByMaterial,
                 },
                 () => this.scene,
             );
