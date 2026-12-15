@@ -1,6 +1,5 @@
 import { FC, useEffect, useRef, useState } from "react";
 import { Tthree } from "tthree";
-import { setupSnowWeather } from "tthree/effects";
 import {
     containerStyle,
     loadFillStyle,
@@ -36,14 +35,11 @@ const Dashboard: FC = () => {
 
         app.init();
 
-        const snowHandle = setupSnowWeather(app);
-
         setProgress(0);
-        void app.loadModel("/park.glb");
+        void app.loadModel("/big-park.glb");
 
         return () => {
             active = false;
-            snowHandle.dispose();
             app.dispose();
         };
     }, []);

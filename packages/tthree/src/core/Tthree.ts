@@ -438,15 +438,14 @@ export class Tthree {
     /**
      * 注册帧更新回调
      *
-     * 用于天气系统、动画系统等需要每帧更新的扩展模块
+     * 用于需要每帧更新的扩展模块
      *
      * @param updater - 每帧调用的回调函数，参数为 (deltaTime, elapsedTime)
      * @returns this - 支持链式调用
      *
      * @example
      * ```typescript
-     * // 注册天气系统的 update 方法
-     * app.addFrameUpdater((delta) => weatherSystem.update(delta));
+     * app.addFrameUpdater((delta) => mixer.update(delta));
      * ```
      */
     public addFrameUpdater(updater: (dt: number, t: number) => void): this {
@@ -461,7 +460,7 @@ export class Tthree {
      * 注册一个在 {@link Tthree.dispose} 时执行的清理函数
      *
      * @remarks
-     * 用于把 `setupRainWeather` 之类返回的 `handle.dispose()` 自动挂到 app 的生命周期里。
+     * 用于把扩展模块的清理逻辑挂到 app 的生命周期里。
      */
     public addDisposer(disposer: () => void): this {
         this.lifecycleManager.addDisposer(disposer);
@@ -516,7 +515,7 @@ export class Tthree {
 
         this.stop();
 
-        // 先执行外部扩展的清理（例如天气系统、后处理等）
+        // 先执行外部扩展的清理
         this.lifecycleManager.dispose();
 
         // 释放动画管理器

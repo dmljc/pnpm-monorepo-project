@@ -337,7 +337,7 @@ addFrameUpdater(updater): this;
 
 注册帧更新回调
 
-用于天气系统、动画系统等需要每帧更新的扩展模块
+用于需要每帧更新的扩展模块
 
 ###### Parameters
 
@@ -356,8 +356,7 @@ this - 支持链式调用
 ###### Example
 
 ```typescript
-// 注册天气系统的 update 方法
-app.addFrameUpdater((delta) => weatherSystem.update(delta));
+app.addFrameUpdater((delta) => mixer.update(delta));
 ```
 
 <a id="adddisposer"></a>
@@ -382,7 +381,7 @@ addDisposer(disposer): this;
 
 ###### Remarks
 
-用于把 `setupRainWeather` 之类返回的 `handle.dispose()` 自动挂到 app 的生命周期里。
+用于把扩展模块的清理逻辑挂到 app 的生命周期里。
 
 <a id="removeframeupdater"></a>
 

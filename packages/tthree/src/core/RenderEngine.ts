@@ -3,7 +3,7 @@ import {
     Scene,
     PerspectiveCamera,
     NoToneMapping,
-    Clock,
+    Timer,
 } from "three";
 import { RENDERER_DEFAULTS } from "../config/constants";
 
@@ -36,13 +36,11 @@ export interface RenderEngineConfig {
  * // 设置尺寸
  * engine.setSize(800, 600);
  *
- * // 启动渲染循环
+ * // 启动渲染循环（每帧先更新 Timer，再读取时间）
  * engine.start(() => {
+ *   const { deltaTime, elapsedTime } = engine.getTimeData();
  *   engine.render(scene, camera);
  * });
- *
- * // 获取时间数据
- * const { deltaTime, elapsedTime } = engine.getTimeData();
  * ```
  */
 export class RenderEngine {
@@ -52,8 +50,8 @@ export class RenderEngine {
     /** 是否正在运行 */
     private isRunning: boolean = false;
 
-    /** 帧时钟 */
-    private clock: Clock = new Clock();
+    /** 帧计时器（每帧 update 一次，getDelta / getElapsed 可重复读取） */
+    private timer: Timer = new Timer();
 
     /** 挂载容器 */
     private container: HTMLElement;
@@ -125,8 +123,16 @@ export class RenderEngine {
         if (this.isRunning || !this.renderer) return;
 
         this.isRunning = true;
-        this.clock.start();
-        this.renderer.setAnimationLoop(callback);
+        // 每次启动换一个新实例，累计时间从 0 开始
+        this.timer.dispose();
+        this.timer = new Timer();
+        if (typeof document !== "undefined") {
+            this.timer.connect(document);
+        }
+        this.renderer.setAnimationLoop((timestamp: number) => {
+            this.timer.update(timestamp);
+            callback();
+        });
     }
 
     /**
@@ -136,7 +142,6 @@ export class RenderEngine {
         if (!this.isRunning) return;
 
         this.isRunning = false;
-        this.clock.stop();
         this.renderer?.setAnimationLoop(null);
     }
 
@@ -146,10 +151,9 @@ export class RenderEngine {
      * @returns 帧时间数据对象
      */
     public getTimeData(): { deltaTime: number; elapsedTime: number } {
-        const delta = this.clock.getDelta();
         return {
-            deltaTime: delta,
-            elapsedTime: this.clock.getElapsedTime(),
+            deltaTime: this.timer.getDelta(),
+            elapsedTime: this.timer.getElapsed(),
         };
     }
 
@@ -167,6 +171,7 @@ export class RenderEngine {
      */
     public dispose(): void {
         this.stop();
+        this.timer.dispose();
 
         if (this.renderer) {
             this.renderer.dispose();

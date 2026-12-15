@@ -22,7 +22,7 @@ export class AnimationManager {
     private deltaTime: number = 0;
     private elapsedTime: number = 0;
 
-    /** 帧更新回调列表（用于天气系统等扩展） */
+    /** 帧更新回调列表 */
     private frameUpdaters: Array<(dt: number, t: number) => void> = [];
 
     /** 获取场景的回调 */
@@ -119,7 +119,7 @@ export class AnimationManager {
         // 更新控制器
         this.cameraController.update();
 
-        // 调用帧更新回调（天气系统等扩展）
+        // 调用帧更新回调
         for (const updater of this.frameUpdaters) {
             updater(this.deltaTime, this.elapsedTime);
         }
@@ -134,14 +134,13 @@ export class AnimationManager {
     /**
      * 注册帧更新回调
      *
-     * 用于天气系统、动画系统等需要每帧更新的扩展模块
+     * 用于需要每帧更新的扩展模块
      *
      * @param updater - 每帧调用的回调函数，参数为 (deltaTime, elapsedTime)
      *
      * @example
      * ```typescript
-     * // 注册天气系统的 update 方法
-     * animationManager.addFrameUpdater((delta) => weatherSystem.update(delta));
+     * animationManager.addFrameUpdater((delta) => mixer.update(delta));
      * ```
      */
     public addFrameUpdater(updater: (dt: number, t: number) => void): void {

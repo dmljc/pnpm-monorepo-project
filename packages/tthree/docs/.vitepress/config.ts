@@ -21,7 +21,6 @@ export default defineConfig({
                     items: [
                         { text: "内核", link: "/api/" },
                         { text: "加载器", link: "/api/loaders" },
-                        { text: "天气", link: "/api/effects" },
                     ],
                     collapsed: false,
                 },
@@ -32,7 +31,6 @@ export default defineConfig({
                     items: [
                         { text: "内核", link: "/api/" },
                         { text: "加载器", link: "/api/loaders" },
-                        { text: "天气", link: "/api/effects" },
                     ],
                     collapsed: false,
                 },

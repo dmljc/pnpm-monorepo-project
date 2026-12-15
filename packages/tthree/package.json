@@ -13,11 +13,6 @@
             "types": "./src/loaders/index.ts",
             "import": "./src/loaders/index.ts",
             "default": "./src/loaders/index.ts"
-        },
-        "./effects": {
-            "types": "./src/effects/index.ts",
-            "import": "./src/effects/index.ts",
-            "default": "./src/effects/index.ts"
         }
     },
     "types": "./src/index.ts",
