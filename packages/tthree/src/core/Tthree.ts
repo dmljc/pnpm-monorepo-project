@@ -9,6 +9,7 @@ import { LifecycleManager } from "../managers/LifecycleManager";
 import { ResizeManager } from "../managers/ResizeManager";
 import { AnimationManager } from "../managers/AnimationManager";
 import { AssetLoadManager } from "../managers/AssetLoadManager";
+import { PerformancePanel } from "./PerformancePanel";
 
 /**
  * Three.js 应用类：负责 Three.js 应用的创建、初始化、渲染和销毁
@@ -60,6 +61,9 @@ export class Tthree {
 
     /** 使进行中的 Stats 动态加载在销毁后失效 */
     private statsMountId: number = 0;
+
+    /** 性能面板实例 */
+    private performancePanel: PerformancePanel | undefined;
 
     /** 挂载容器 */
     private container: HTMLElement;
@@ -175,6 +179,12 @@ export class Tthree {
         // Stats 按需加载，避免内核静态依赖 three/addons
         if (config.showStats && this.renderer) {
             this.mountStats();
+        }
+
+        if (config.showPerformancePanel && this.renderer) {
+            this.performancePanel = new PerformancePanel();
+            this.performancePanel.mount();
+            this.animationManager.setPerformancePanel(this.performancePanel);
         }
 
         this.lifecycleManager.setInitialized(true);
@@ -541,6 +551,11 @@ export class Tthree {
         if (this.stats) {
             this.stats.dom.remove();
             this.stats = undefined;
+        }
+
+        if (this.performancePanel) {
+            this.performancePanel.dispose();
+            this.performancePanel = undefined;
         }
 
         // 释放核心模块

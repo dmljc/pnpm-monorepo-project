@@ -1,6 +1,7 @@
 import type { Scene, PerspectiveCamera } from "three";
 import type { RenderEngine } from "../core/RenderEngine";
 import type { CameraController } from "../core/CameraController";
+import type { PerformancePanel } from "../core/PerformancePanel";
 import type Stats from "three/addons/libs/stats.module.js";
 
 /**
@@ -17,6 +18,9 @@ export class AnimationManager {
 
     /** Stats 性能监测引用 */
     private stats: Stats | undefined;
+
+    /** 性能面板引用 */
+    private performancePanel: PerformancePanel | undefined;
 
     /** 帧时间数据 */
     private deltaTime: number = 0;
@@ -61,6 +65,15 @@ export class AnimationManager {
      */
     public setStats(stats: Stats | undefined): void {
         this.stats = stats;
+    }
+
+    /**
+     * 设置性能面板。渲染完成后由它记录这一帧。
+     *
+     * @param panel - 性能面板实例
+     */
+    public setPerformancePanel(panel: PerformancePanel | undefined): void {
+        this.performancePanel = panel;
     }
 
     /**
@@ -127,8 +140,12 @@ export class AnimationManager {
         // 渲染场景（camera 已通过类型检查，确保是 PerspectiveCamera）
         this.renderEngine.render(scene, camera);
 
-        // 更新 Stats（在渲染后）
+        // 更新 Stats 和性能面板（在渲染后，才能读到这一帧的绘制量）
         this.stats?.update();
+        const renderer = this.renderEngine.renderer;
+        if (renderer) {
+            this.performancePanel?.update(renderer);
+        }
     }
 
     /**
@@ -180,6 +197,8 @@ export class AnimationManager {
      */
     public dispose(): void {
         this.clearFrameUpdaters();
+        this.performancePanel = undefined;
+        this.stats = undefined;
         this.stop();
     }
 }

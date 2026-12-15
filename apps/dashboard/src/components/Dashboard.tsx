@@ -22,6 +22,7 @@ const Dashboard: FC = () => {
         const app = new Tthree({
             container,
             showStats: true,
+            showPerformancePanel: true,
             onLoadProgress: (loadProgress) => {
                 if (active) setProgress(loadProgress.progress);
             },
