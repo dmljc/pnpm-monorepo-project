@@ -40,7 +40,7 @@ manager.removeMesh(mesh);
 ##### scene
 
 ```ts
-scene: Scene<Object3DEventMap> | undefined;
+scene: (Scene<Object3DEventMap>) | undefined;
 ```
 
 场景实例
@@ -160,7 +160,7 @@ new SceneManager(config?): SceneManager;
 ##### showGrid?
 
 ```ts
-optional showGrid?: boolean;
+showGrid?: boolean;
 ```
 
 是否显示网格
@@ -170,7 +170,7 @@ optional showGrid?: boolean;
 ##### showAxes?
 
 ```ts
-optional showAxes?: boolean;
+showAxes?: boolean;
 ```
 
 是否显示坐标轴

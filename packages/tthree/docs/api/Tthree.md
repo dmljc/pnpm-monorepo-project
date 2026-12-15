@@ -517,14 +517,14 @@ get renderer(): WebGLRenderer | undefined;
 ###### Get Signature
 
 ```ts
-get controls(): OrbitControls | undefined;
+get controls(): OrbitControls<Camera> | undefined;
 ```
 
 获取 OrbitControls 控制器实例
 
 ###### Returns
 
-`OrbitControls` \| `undefined`
+`OrbitControls`\<`Camera`\> \| `undefined`
 
 控制器实例(OrbitControls)
 

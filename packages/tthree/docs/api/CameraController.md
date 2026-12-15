@@ -29,7 +29,7 @@ camera: PerspectiveCamera | undefined;
 ##### controls
 
 ```ts
-controls: OrbitControls | undefined;
+controls: (OrbitControls<Camera>) | undefined;
 ```
 
 控制器实例
@@ -209,7 +209,7 @@ height: number;
 ##### camera?
 
 ```ts
-optional camera?: PerspectiveCamera;
+camera?: PerspectiveCamera;
 ```
 
 自定义相机
@@ -219,7 +219,7 @@ optional camera?: PerspectiveCamera;
 ##### controls?
 
 ```ts
-optional controls?: boolean;
+controls?: boolean;
 ```
 
 是否启用控制器

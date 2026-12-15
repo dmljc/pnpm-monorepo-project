@@ -1,3 +1,40 @@
+# 工作区包含的包，按 glob 匹配目录
 packages:
   - 'packages/*'
   - 'apps/*'
+
+# 依赖安装时是否允许执行构建脚本（如 postinstall）
+# true 允许，false 禁止。未明确写出时，pnpm 会报 ERR_PNPM_IGNORED_BUILDS 并中断安装
+allowBuilds:
+  # 安装后要选择本机原生二进制，否则无法运行
+  '@swc/core': true
+  esbuild: true
+  # 只在安装时发赞助或统计请求，不影响功能
+  '@compodoc/compodoc': false
+  '@nestjs/core': false
+  '@scarf/scarf': false
+
+# 不受新版本发布冷却期（minimumReleaseAge）限制的包，格式为「包名@版本」
+# 这些版本发布未满冷却期，安装时由 pnpm 自动加入，否则会被供应链策略拦住
+minimumReleaseAgeExclude:
+  - '@rollup/plugin-commonjs@29.1.2'
+  - '@typescript-eslint/eslint-plugin@8.76.0'
+  - '@typescript-eslint/parser@8.76.0'
+  - '@typescript-eslint/project-service@8.76.0'
+  - '@typescript-eslint/scope-manager@8.76.0'
+  - '@typescript-eslint/tsconfig-utils@8.76.0'
+  - '@typescript-eslint/type-utils@8.76.0'
+  - '@typescript-eslint/types@8.76.0'
+  - '@typescript-eslint/typescript-estree@8.76.0'
+  - '@typescript-eslint/utils@8.76.0'
+  - '@typescript-eslint/visitor-keys@8.76.0'
+  - prettier@3.10.3
+  - typescript-eslint@8.76.0
+  - '@types/react@19.3.4'
+  - vite@8.4.3
+
+# 依赖之间 peer 版本不一致时的放行规则（原 package.json 的 pnpm.peerDependencyRules）
+peerDependencyRules:
+  allowedVersions:
+    react-lazy-load>react: '>=17'
+    react-lazy-load>react-dom: '>=17'

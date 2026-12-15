@@ -62,40 +62,31 @@
     },
     "dependencies": {
         "@types/jsonwebtoken": "^9.0.10",
-        "axios": "1.15.1",
+        "axios": "1.22.0",
         "jsonwebtoken": "^9.0.3"
     },
-    "pnpm": {
-        "peerDependencyRules": {
-            "ignoreMissing": [],
-            "allowedVersions": {
-                "react-lazy-load>react": ">=17",
-                "react-lazy-load>react-dom": ">=17"
-            }
-        }
-    },
     "devDependencies": {
-        "@commitlint/cli": "^20.5.0",
-        "@commitlint/config-conventional": "^20.5.0",
+        "@commitlint/cli": "^21.3.0",
+        "@commitlint/config-conventional": "^21.3.0",
         "@eslint/js": "^10.0.1",
-        "commitizen": "^4.3.1",
-        "cz-git": "^1.12.0",
-        "eslint": "^10.2.1",
-        "eslint-config-prettier": "^10.1.8",
+        "commitizen": "^6.1.0",
+        "cz-git": "^1.14.1",
+        "eslint": "^10.17.0",
+        "eslint-config-prettier": "^10.2.0",
         "eslint-plugin-es5": "^1.5.0",
-        "eslint-plugin-prettier": "^5.5.5",
+        "eslint-plugin-prettier": "^5.5.7",
         "eslint-plugin-react-hooks": "^7.1.1",
-        "eslint-plugin-react-refresh": "^0.5.2",
-        "globals": "^17.5.0",
+        "eslint-plugin-react-refresh": "^0.5.8",
+        "globals": "^17.15.0",
         "husky": "^9.1.7",
         "init": "^0.1.2",
-        "lint-staged": "^16.4.0",
-        "postcss-html": "^1.8.1",
-        "prettier": "^3.8.3",
-        "stylelint": "^17.8.0",
-        "stylelint-config-standard": "^40.0.0",
+        "lint-staged": "^17.7.0",
+        "postcss-html": "^2.0.1",
+        "prettier": "^3.10.3",
+        "stylelint": "^18.2.0",
+        "stylelint-config-standard": "^41.1.0",
         "typescript": "6.0.3",
-        "typescript-eslint": "^8.59.0",
+        "typescript-eslint": "^8.76.0",
         "vitepress": "^1.6.4"
     }
 }
