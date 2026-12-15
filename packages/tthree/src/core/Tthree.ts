@@ -1,5 +1,5 @@
 import { Mesh } from "three";
-import Stats from "three/examples/jsm/libs/stats.module.js";
+import type Stats from "three/addons/libs/stats.module.js";
 import { RenderEngine } from "./RenderEngine";
 import { SceneManager } from "./SceneManager";
 import { CameraController } from "./CameraController";
@@ -57,6 +57,9 @@ export class Tthree {
 
     /** Stats 性能监测实例 */
     public stats: Stats | undefined;
+
+    /** 使进行中的 Stats 动态加载在销毁后失效 */
+    private statsMountId: number = 0;
 
     /** 挂载容器 */
     private container: HTMLElement;
@@ -161,20 +164,18 @@ export class Tthree {
         // 启用尺寸自适应
         this.setupAutoResize();
 
-        // 初始化 Stats（在渲染器创建后）
-        if (config.showStats && this.renderer) {
-            this.stats = new Stats();
-            document.body.appendChild(this.stats.dom);
-        }
-
         // 初始化动画管理器
         this.animationManager = new AnimationManager(
             this.renderEngine,
             this.cameraController,
             () => this.scene,
             () => this.camera,
-            this.stats,
         );
+
+        // Stats 按需加载，避免内核静态依赖 three/addons
+        if (config.showStats && this.renderer) {
+            this.mountStats();
+        }
 
         this.lifecycleManager.setInitialized(true);
 
@@ -182,6 +183,28 @@ export class Tthree {
         this.animate();
 
         return this;
+    }
+
+    /**
+     * 按需挂载 Stats。动态导入完成时如果应用已销毁，则不再插入 DOM。
+     */
+    private mountStats(): void {
+        const mountId = ++this.statsMountId;
+
+        void import("three/addons/libs/stats.module.js").then(
+            ({ default: Stats }) => {
+                if (
+                    mountId !== this.statsMountId ||
+                    !this.lifecycleManager.isInitialized()
+                ) {
+                    return;
+                }
+
+                this.stats = new Stats();
+                document.body.appendChild(this.stats.dom);
+                this.animationManager?.setStats(this.stats);
+            },
+        );
     }
 
     /**
@@ -300,7 +323,6 @@ export class Tthree {
                 {
                     enableDraco: config?.enableDraco,
                     dracoDecoderPath: config?.dracoDecoderPath,
-                    showProgressBar: config?.showProgressBar,
                     onLoadProgress: config?.onLoadProgress,
                     onLoadComplete: () => {
                         // 先调用用户的回调（如果有）
@@ -325,7 +347,7 @@ export class Tthree {
      * - 自动创建模型加载器
      * - 自动将模型添加到场景
      * - 内置错误处理，无需外部 try-catch
-     * - 支持进度条显示（通过配置 showProgressBar: true）
+     * - 通过 `onLoadProgress` 把加载进度交给页面绘制
      * - 如果未初始化，会自动调用 init()
      *
      * @param url - 模型文件的 URL
@@ -490,6 +512,7 @@ export class Tthree {
      */
     public dispose(): void {
         this.lifecycleManager.setInitialized(false);
+        this.statsMountId += 1;
 
         this.stop();
 

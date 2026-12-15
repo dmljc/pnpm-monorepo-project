@@ -5,28 +5,32 @@
     "description": "A TypeScript-based Three.js wrapper library providing core functionality for 3D graphics",
     "exports": {
         ".": {
-            "types": "./dist/index.d.ts",
-            "development": {
-                "types": "./src/index.ts",
-                "import": "./src/index.ts",
-                "default": "./src/index.ts"
-            },
-            "import": "./dist/three-base.esm.js",
-            "default": "./dist/three-base.esm.js"
+            "types": "./src/index.ts",
+            "import": "./src/index.ts",
+            "default": "./src/index.ts"
+        },
+        "./loaders": {
+            "types": "./src/loaders/index.ts",
+            "import": "./src/loaders/index.ts",
+            "default": "./src/loaders/index.ts"
+        },
+        "./effects": {
+            "types": "./src/effects/index.ts",
+            "import": "./src/effects/index.ts",
+            "default": "./src/effects/index.ts"
         }
     },
-    "types": "dist/index.d.ts",
+    "types": "./src/index.ts",
     "files": [
-        "dist",
+        "src",
         "package.json"
     ],
     "scripts": {
-        "dev": "rollup -c -w",
         "docs": "pnpm exec typedoc --options typedoc.json && prettier --write \"docs/api/**/*.md\" --config ../../prettier.config.js",
         "docs:dev": "pnpm --silent run docs && vitepress dev docs --port 3333 --open",
         "docs:build": "pnpm --silent run docs && vitepress build docs",
         "docs:preview": "vitepress preview docs",
-        "build": "rollup -c && pnpm run docs",
+        "build": "pnpm run docs",
         "lint": "eslint . --config ../../eslint.config.js",
         "lint:fix": "eslint . --config ../../eslint.config.js --fix",
         "format": "prettier --write . --config ../../prettier.config.js"
@@ -41,13 +45,7 @@
     "license": "ISC",
     "sideEffects": false,
     "devDependencies": {
-        "@rollup/plugin-commonjs": "^29.1.2",
-        "@rollup/plugin-node-resolve": "^16.1.0",
-        "@rollup/plugin-terser": "^1.1.0",
-        "@rollup/plugin-typescript": "^12.4.0",
         "@types/three": "^0.187.0",
-        "rollup": "^4.71.0",
-        "rollup-plugin-dts": "^6.5.1",
         "three": "^0.187.0",
         "typedoc": "^0.28.20",
         "typedoc-plugin-markdown": "^4.14.1",
@@ -55,6 +53,6 @@
         "vitepress": "^1.6.4"
     },
     "peerDependencies": {
-        "three": "^0.181.1"
+        "three": "^0.187.0"
     }
 }

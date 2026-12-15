@@ -1,10 +1,9 @@
 {
     "$schema": "https://typedoc.org/schema.json",
     "entryPoints": [
-        "src/core/CameraController.ts",
-        "src/core/RenderEngine.ts",
-        "src/core/SceneManager.ts",
-        "src/core/Tthree.ts"
+        "src/index.ts",
+        "src/loaders/index.ts",
+        "src/effects/index.ts"
     ],
     "tsconfig": "./tsconfig.json",
     "plugin": ["typedoc-plugin-markdown"],

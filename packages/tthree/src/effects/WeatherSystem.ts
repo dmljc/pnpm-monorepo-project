@@ -310,7 +310,7 @@ export class WeatherSystem {
     }
 
     /**
-     * 每帧更新（由 {@link Tthree.addFrameUpdater} 注册的钩子调用）。
+     * 每帧更新（由宿主通过 `addFrameUpdater` 注册的钩子调用）。
      *
      * @remarks
      * 参考 Three.js 的 `mixer.update(deltaTime)` API。

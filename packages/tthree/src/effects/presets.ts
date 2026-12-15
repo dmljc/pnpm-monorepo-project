@@ -1,8 +1,31 @@
-import { Box3, Vector3 } from "three";
-import type { Tthree } from "../core/Tthree";
+import {
+    Box3,
+    Vector3,
+    type Camera,
+    type Scene,
+    type WebGLRenderer,
+} from "three";
 import { Rain } from "./Rain";
 import { Snow } from "./Snow";
 import { WeatherSystem } from "./WeatherSystem";
+
+/**
+ * 天气预设可以挂载到的宿主。
+ *
+ * 只要求能提供场景对象，以及注册帧更新和移除帧更新的能力。
+ */
+export interface WeatherHost {
+    /** 场景实例 */
+    readonly scene: Scene | undefined;
+    /** 相机实例 */
+    readonly camera: Camera | undefined;
+    /** 渲染器实例 */
+    readonly renderer: WebGLRenderer | undefined;
+    /** 注册每帧更新 */
+    addFrameUpdater(updater: (dt: number, t: number) => void): void;
+    /** 移除每帧更新 */
+    removeFrameUpdater(updater: (dt: number, t: number) => void): void;
+}
 
 /**
  * `setupRainWeather` 的配置选项。
@@ -52,14 +75,14 @@ export interface RainWeatherHandle {
 }
 
 /**
- * 为指定的 {@link Tthree} 快速挂载一个基础雨天效果。
+ * 为指定宿主快速挂载一个基础雨天效果。
  *
  * @remarks
  * 该辅助函数会：
  *
  * - 自动创建 {@link WeatherSystem}；
  * - 自动添加 {@link Rain} 粒子雨；
- * - 自动通过 {@link Tthree.addFrameUpdater} 绑定每帧更新；
+ * - 自动通过宿主的 `addFrameUpdater` 绑定每帧更新；
  * - 返回可调用 `dispose()` 的句柄对象，便于在组件卸载时清理。
  *
  * @example 在 React 组件中使用
@@ -80,14 +103,14 @@ export interface RainWeatherHandle {
  * };
  * ```
  *
- * @param app - 已初始化的 {@link Tthree} 实例。
+ * @param app - 已初始化、且具备场景与帧回调的宿主。
  * @param options - 可选的雨天配置。
  * @returns 可调用 `dispose()` 清理天气系统并移除帧更新器的句柄对象。
  *
  * @public
  */
 export function setupRainWeather(
-    app: Tthree,
+    app: WeatherHost,
     options: SetupRainWeatherOptions = {},
 ): RainWeatherHandle {
     if (!app.scene || !app.camera || !app.renderer) {
@@ -133,7 +156,7 @@ export function setupRainWeather(
     });
     weatherSystem.add(rain);
 
-    // 4. 帧更新：接入 Tthree 的 frameUpdaters
+    // 4. 帧更新：接入宿主的 frameUpdaters
     const frameUpdater = (delta: number) => {
         weatherSystem.update(delta);
     };
@@ -203,14 +226,14 @@ export interface SnowWeatherHandle {
 }
 
 /**
- * 为指定的 {@link Tthree} 快速挂载一个基础雪天效果。
+ * 为指定宿主快速挂载一个基础雪天效果。
  *
  * @remarks
  * 该辅助函数会：
  *
  * - 自动创建 {@link WeatherSystem}；
  * - 自动添加 {@link Snow} 粒子雪；
- * - 自动通过 {@link Tthree.addFrameUpdater} 绑定每帧更新；
+ * - 自动通过宿主的 `addFrameUpdater` 绑定每帧更新；
  * - 返回可调用 `dispose()` 的句柄对象，便于在组件卸载时清理。
  *
  * @example 在 React 组件中使用
@@ -231,14 +254,14 @@ export interface SnowWeatherHandle {
  * };
  * ```
  *
- * @param app - 已初始化的 {@link Tthree} 实例。
+ * @param app - 已初始化、且具备场景与帧回调的宿主。
  * @param options - 可选的雪天配置。
  * @returns 可调用 `dispose()` 清理天气系统并移除帧更新器的句柄对象。
  *
  * @public
  */
 export function setupSnowWeather(
-    app: Tthree,
+    app: WeatherHost,
     options: SetupSnowWeatherOptions = {},
 ): SnowWeatherHandle {
     if (!app.scene || !app.camera || !app.renderer) {
@@ -285,7 +308,7 @@ export function setupSnowWeather(
     });
     weatherSystem.add(snow);
 
-    // 4. 帧更新：接入 Tthree 的 frameUpdaters
+    // 4. 帧更新：接入宿主的 frameUpdaters
     const frameUpdater = (delta: number, elapsed: number) => {
         weatherSystem.update(delta, elapsed);
     };

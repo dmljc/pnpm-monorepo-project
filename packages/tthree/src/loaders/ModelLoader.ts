@@ -1,7 +1,7 @@
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { Group, Object3D } from "three";
-import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
+import type { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
+import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
 import { LoadingManager, type LoadingProgress } from "./LoadingManager";
 import { disposeObject } from "../utils";
 
@@ -56,7 +56,7 @@ export interface ModelLoadResult {
  *
  * ### 基础使用（最简单）
  * ```typescript
- * import { ModelLoader } from 'tthree';
+ * import { ModelLoader } from 'tthree/loaders';
  *
  * // 创建模型加载器
  * const modelLoader = new ModelLoader();
@@ -75,17 +75,6 @@ export interface ModelLoadResult {
  * });
  * ```
  *
- * ### 带进度条
- * ```typescript
- * const modelLoader = new ModelLoader({
- *   showProgressBar: true,
- *   progressBarConfig: {
- *     color: '#4CAF50',
- *     showPercentage: true
- *   }
- * });
- * ```
- *
  * ### 启用 Draco 压缩
  * ```typescript
  * const modelLoader = new ModelLoader({
@@ -100,6 +89,9 @@ export class ModelLoader {
 
     /** Draco 加载器实例 */
     private dracoLoader: DRACOLoader | undefined;
+
+    /** Draco 解码器的加载过程。未启用 Draco 时保持为空 */
+    private dracoReady: Promise<void> | undefined;
 
     /** 加载管理器实例（内部自动创建） */
     private loadingManager: LoadingManager;
@@ -143,9 +135,8 @@ export class ModelLoader {
         const manager = this.loadingManager.getManager();
         this.gltfLoader = new GLTFLoader(manager);
 
-        // 设置 Draco 解码器
         if (config.enableDraco) {
-            this.setupDracoLoader(config.dracoDecoderPath);
+            this.dracoReady = this.setupDracoLoader(config.dracoDecoderPath);
         }
     }
 
@@ -154,7 +145,9 @@ export class ModelLoader {
      *
      * @param decoderPath - Draco 解码器路径
      */
-    private setupDracoLoader(decoderPath?: string): void {
+    private async setupDracoLoader(decoderPath?: string): Promise<void> {
+        const { DRACOLoader } =
+            await import("three/addons/loaders/DRACOLoader.js");
         this.dracoLoader = new DRACOLoader();
 
         // 设置解码器路径
@@ -191,6 +184,10 @@ export class ModelLoader {
                 ...cached,
                 model: cached.model.clone(),
             };
+        }
+
+        if (this.dracoReady) {
+            await this.dracoReady;
         }
 
         return new Promise((resolve, reject) => {

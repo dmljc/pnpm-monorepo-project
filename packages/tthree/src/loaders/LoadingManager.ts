@@ -36,7 +36,7 @@ export interface LoadingManagerConfig {
  * ## 使用示例
  *
  * ```typescript
- * import { LoadingManager } from 'tthree';
+ * import { LoadingManager } from 'tthree/loaders';
  *
  * // 创建加载管理器
  * const loadingManager = new LoadingManager({

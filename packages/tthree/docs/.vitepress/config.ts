@@ -19,13 +19,9 @@ export default defineConfig({
                 {
                     text: "API 文档",
                     items: [
-                        { text: "SceneManager", link: "/api/SceneManager" },
-                        {
-                            text: "CameraController",
-                            link: "/api/CameraController",
-                        },
-                        { text: "RenderEngine", link: "/api/RenderEngine" },
-                        { text: "Tthree", link: "/api/Tthree" },
+                        { text: "内核", link: "/api/" },
+                        { text: "加载器", link: "/api/loaders" },
+                        { text: "天气", link: "/api/effects" },
                     ],
                     collapsed: false,
                 },
@@ -34,13 +30,9 @@ export default defineConfig({
                 {
                     text: "API 文档",
                     items: [
-                        { text: "SceneManager", link: "/api/SceneManager" },
-                        {
-                            text: "CameraController",
-                            link: "/api/CameraController",
-                        },
-                        { text: "RenderEngine", link: "/api/RenderEngine" },
-                        { text: "Tthree", link: "/api/Tthree" },
+                        { text: "内核", link: "/api/" },
+                        { text: "加载器", link: "/api/loaders" },
+                        { text: "天气", link: "/api/effects" },
                     ],
                     collapsed: false,
                 },

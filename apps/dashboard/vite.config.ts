@@ -7,13 +7,7 @@ export default defineConfig({
     resolve: {
         alias: {
             "@": path.resolve(__dirname, "./src"),
-            // 开发模式下直接使用 tthree 源代码
-            tthree: path.resolve(
-                __dirname,
-                "../../packages/tthree/src/index.ts",
-            ),
         },
-        conditions: ["development", "import"],
     },
     server: {
         port: 2222,

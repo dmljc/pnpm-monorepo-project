@@ -16,8 +16,6 @@ export interface TthreeConfig {
     showGrid?: boolean;
     /** 是否显示坐标轴 */
     showAxes?: boolean;
-    /** 是否显示模型加载进度条（默认 false） */
-    showProgressBar?: boolean;
     /** 是否启用 Draco 压缩（默认 false） */
     enableDraco?: boolean;
     /** Draco 解码器路径 */

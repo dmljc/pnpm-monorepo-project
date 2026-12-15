@@ -29,6 +29,7 @@ export type {
 // 预设工具方法：一键搭建常用天气场景
 export { setupRainWeather, setupSnowWeather } from "./presets";
 export type {
+    WeatherHost,
     SetupRainWeatherOptions,
     RainWeatherHandle,
     SetupSnowWeatherOptions,

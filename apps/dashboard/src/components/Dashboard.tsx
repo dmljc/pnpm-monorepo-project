@@ -1,30 +1,48 @@
-import { FC, useEffect, useRef } from "react";
-import { Tthree, setupSnowWeather } from "tthree";
-import { wrapperStyle, containerStyle } from "./style";
+import { FC, useEffect, useRef, useState } from "react";
+import { Tthree } from "tthree";
+import { setupSnowWeather } from "tthree/effects";
+import {
+    containerStyle,
+    loadFillStyle,
+    loadLabelStyle,
+    loadOverlayStyle,
+    loadTrackStyle,
+    wrapperStyle,
+} from "./style";
 
 const Dashboard: FC = () => {
     const containerRef = useRef<HTMLDivElement>(null);
+    const [progress, setProgress] = useState<number | null>(null);
 
     useEffect(() => {
-        if (!containerRef.current) return;
+        const container = containerRef.current;
+        if (!container) return;
 
-        // 使用 containerRef 外部传入的 dom 元素创建 Three.js 应用
+        let active = true;
+
         const app = new Tthree({
-            container: containerRef.current,
+            container,
             showStats: true,
+            onLoadProgress: (loadProgress) => {
+                if (active) setProgress(loadProgress.progress);
+            },
+            onLoadComplete: () => {
+                if (active) setProgress(null);
+            },
+            onLoadError: () => {
+                if (active) setProgress(null);
+            },
         });
 
-        // 初始化（内部会自动启动渲染循环）
         app.init();
 
-        // 使用辅助函数快速挂载雪天效果（独立扩展）
         const snowHandle = setupSnowWeather(app);
 
-        // 然后加载模型（模型会在加载完成后自动添加到场景）
-        app.loadModel("/park.glb");
+        setProgress(0);
+        void app.loadModel("/park.glb");
 
-        // 在组件卸载时清理资源
         return () => {
+            active = false;
             snowHandle.dispose();
             app.dispose();
         };
@@ -33,6 +51,21 @@ const Dashboard: FC = () => {
     return (
         <div style={wrapperStyle}>
             <div ref={containerRef} style={containerStyle} />
+            {progress !== null && (
+                <div style={loadOverlayStyle}>
+                    <div style={loadLabelStyle}>
+                        正在加载 {Math.round(progress)}%
+                    </div>
+                    <div style={loadTrackStyle}>
+                        <div
+                            style={{
+                                ...loadFillStyle,
+                                width: `${Math.min(100, Math.max(0, progress))}%`,
+                            }}
+                        />
+                    </div>
+                </div>
+            )}
         </div>
     );
 };

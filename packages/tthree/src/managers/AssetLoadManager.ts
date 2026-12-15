@@ -1,10 +1,9 @@
 import type { Scene } from "three";
-import {
+import type {
     ModelLoader,
-    type ModelLoadResult,
-    type ModelLoadProgress,
+    ModelLoadResult,
+    ModelLoadProgress,
 } from "../loaders/ModelLoader";
-import { ProgressBar } from "../components/ProgressBar";
 
 /**
  * 资源加载配置
@@ -14,8 +13,6 @@ export interface AssetLoadConfig {
     enableDraco?: boolean;
     /** Draco 解码器路径 */
     dracoDecoderPath?: string;
-    /** 是否显示进度条 */
-    showProgressBar?: boolean;
     /** 加载进度回调 */
     onLoadProgress?: (progress: ModelLoadProgress) => void;
     /** 加载完成回调 */
@@ -27,20 +24,23 @@ export interface AssetLoadConfig {
 /**
  * 资源加载管理器
  *
- * 统一管理模型加载器和进度条
+ * 在第一次加载模型时再引入 ModelLoader，避免内核静态依赖 GLTF / Draco。
  */
 export class AssetLoadManager {
     /** 模型加载器实例 */
     private modelLoader: ModelLoader | undefined;
 
-    /** 进度条实例 */
-    private progressBar: ProgressBar | undefined;
+    /** 进行中的加载器创建过程 */
+    private loaderPromise: Promise<ModelLoader> | undefined;
 
     /** 加载配置 */
     private config: AssetLoadConfig;
 
     /** 获取场景的回调 */
     private getScene: () => Scene | undefined;
+
+    /** 管理器是否已销毁 */
+    private disposed: boolean = false;
 
     /**
      * 创建资源加载管理器实例
@@ -54,51 +54,39 @@ export class AssetLoadManager {
     }
 
     /**
-     * 获取或创建进度条实例
+     * 获取或创建模型加载器实例
      */
-    private getProgressBar(): ProgressBar {
-        if (!this.progressBar) {
-            this.progressBar = new ProgressBar();
+    private getModelLoader(): Promise<ModelLoader> {
+        if (!this.loaderPromise) {
+            this.loaderPromise = this.createModelLoader();
         }
-        return this.progressBar;
+        return this.loaderPromise;
     }
 
     /**
-     * 获取或创建模型加载器实例
+     * 动态创建模型加载器
      */
-    private getModelLoader(): ModelLoader {
-        if (!this.modelLoader) {
-            const shouldShowProgressBar = this.config.showProgressBar ?? true;
+    private async createModelLoader(): Promise<ModelLoader> {
+        const { ModelLoader } = await import("../loaders/ModelLoader");
+        const loader = new ModelLoader({
+            enableDraco: this.config.enableDraco,
+            dracoDecoderPath: this.config.dracoDecoderPath,
+            onProgress: (progress: ModelLoadProgress) => {
+                this.config.onLoadProgress?.(progress);
+            },
+            onLoadComplete: () => {
+                this.config.onLoadComplete?.();
+            },
+            onLoadError: this.config.onLoadError,
+        });
 
-            this.modelLoader = new ModelLoader({
-                enableDraco: this.config.enableDraco,
-                dracoDecoderPath: this.config.dracoDecoderPath,
-                onProgress: (progress: ModelLoadProgress) => {
-                    // 如果启用进度条，更新进度条
-                    if (shouldShowProgressBar) {
-                        const progressBar = this.getProgressBar();
-                        progressBar.update({
-                            url: progress.url,
-                            loaded: progress.loaded,
-                            total: progress.total,
-                            progress: progress.progress,
-                        });
-                    }
-                    // 调用用户的进度回调
-                    this.config.onLoadProgress?.(progress);
-                },
-                onLoadComplete: () => {
-                    // 如果启用进度条，完成进度条
-                    if (shouldShowProgressBar && this.progressBar) {
-                        this.progressBar.complete();
-                    }
-                    // 调用用户的回调
-                    this.config.onLoadComplete?.();
-                },
-                onLoadError: this.config.onLoadError,
-            });
+        if (this.disposed) {
+            loader.dispose();
+            throw new Error("资源加载管理器已销毁");
         }
-        return this.modelLoader;
+
+        this.modelLoader = loader;
+        return loader;
     }
 
     /**
@@ -113,10 +101,9 @@ export class AssetLoadManager {
         autoAddToScene: boolean = true,
     ): Promise<ModelLoadResult | null> {
         try {
-            const loader = this.getModelLoader();
+            const loader = await this.getModelLoader();
             const result = await loader.loadModel(url);
 
-            // 自动添加到场景
             if (autoAddToScene) {
                 const scene = this.getScene();
                 if (scene) {
@@ -131,11 +118,9 @@ export class AssetLoadManager {
                     ? error
                     : new Error(`Failed to load model: ${url}`);
 
-            // 调用用户的错误回调（如果有）
             if (this.config.onLoadError) {
                 this.config.onLoadError(url, err);
-            } else {
-                // 如果用户没有提供错误回调，输出到控制台
+            } else if (!this.disposed) {
                 console.error(`[AssetLoadManager] 模型加载失败: ${url}`, err);
             }
 
@@ -170,10 +155,8 @@ export class AssetLoadManager {
      * 释放资源
      */
     public dispose(): void {
-        if (this.progressBar) {
-            this.progressBar.dispose();
-            this.progressBar = undefined;
-        }
+        this.disposed = true;
+        this.loaderPromise = undefined;
 
         if (this.modelLoader) {
             this.modelLoader.dispose();

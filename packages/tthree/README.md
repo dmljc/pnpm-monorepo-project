@@ -17,6 +17,14 @@
 pnpm add tthree
 ```
 
+## 入口
+
+- `tthree`：场景、相机、渲染循环、自适应和销毁
+- `tthree/loaders`：GLTF / Draco 模型加载
+- `tthree/effects`：天气效果
+
+页面上的加载进度由 `onLoadProgress` 交给调用方绘制。
+
 ## 快速开始
 
 ### 基础使用

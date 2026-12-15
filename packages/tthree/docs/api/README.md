@@ -6,7 +6,6 @@
 
 ## Modules
 
-- [CameraController](CameraController.md)
-- [RenderEngine](RenderEngine.md)
-- [SceneManager](SceneManager.md)
-- [Tthree](Tthree.md)
+- [effects](effects.md)
+- [index](index.md)
+- [loaders](loaders.md)
