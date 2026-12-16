@@ -49,9 +49,8 @@ export class CameraController {
         const camera = new PerspectiveCamera(
             CAMERA_DEFAULTS.PERSPECTIVE.fov,
             width / height,
-            CAMERA_DEFAULTS.PERSPECTIVE.near,
-            CAMERA_DEFAULTS.PERSPECTIVE.far,
         );
+        camera.far = CAMERA_DEFAULTS.PERSPECTIVE.far;
 
         camera.position.set(
             CAMERA_DEFAULTS.POSITION.x,
@@ -79,9 +78,7 @@ export class CameraController {
 
         const controls = new OrbitControls(this.camera, rendererDomElement);
 
-        const orbitConfig = CONTROLS_DEFAULTS.ORBIT;
-        // 使用 Object.assign 结合类型断言实现简洁且相对安全的赋值
-        Object.assign(controls, orbitConfig);
+        Object.assign(controls, CONTROLS_DEFAULTS.ORBIT);
 
         this.controls = controls;
         return controls;

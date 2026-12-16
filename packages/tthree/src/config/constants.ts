@@ -11,9 +11,9 @@ import { ACESFilmicToneMapping } from "three";
 export const RENDERER_DEFAULTS = {
     /** WebGL2 上下文配置 */
     CONTEXT_ATTRIBUTES: {
+        // depth 默认为 true，不重复设置。
         alpha: true,
         antialias: true,
-        depth: true,
         stencil: true,
         powerPreference: "high-performance",
     } as WebGLContextAttributes,
@@ -49,7 +49,7 @@ export const CAMERA_DEFAULTS = {
     /** 透视相机参数 */
     PERSPECTIVE: {
         fov: 75,
-        near: 0.1,
+        // near 默认 0.1，创建时省略。
         far: 1000,
     },
 
@@ -67,14 +67,10 @@ export const CAMERA_DEFAULTS = {
 export const CONTROLS_DEFAULTS = {
     /** OrbitControls 配置 */
     ORBIT: {
+        // 仅覆盖与 OrbitControls 默认值不同的项。
         enableDamping: true,
-        dampingFactor: 0.05,
-        rotateSpeed: 1.0,
-        zoomSpeed: 1.0,
-        panSpeed: 1.0,
         minDistance: 1,
         maxDistance: 1000,
-        maxPolarAngle: Math.PI,
     },
 } as const;
 
@@ -84,13 +80,6 @@ export const CONTROLS_DEFAULTS = {
 export const SCENE_DEFAULTS = {
     /** 背景颜色 */
     BACKGROUND: 0xf0f0f0,
-
-    /** 雾效配置 */
-    FOG: {
-        color: 0xf0f0f0,
-        near: 1,
-        far: 1000,
-    },
 
     /**
      * 方向光阴影。
@@ -114,16 +103,11 @@ export const SCENE_DEFAULTS = {
  * 网格默认配置
  */
 export const GRID_DEFAULTS = {
-    /** 网格大小 */
+    /** 网格大小（GridHelper 默认 10） */
     SIZE: 100,
-
-    /** 网格分割数 */
-    DIVISIONS: 10,
-
-    /** 网格颜色 */
+    /** 网格颜色（默认 0x888888） */
     COLOR: 0xcccccc,
-
-    /** 中心线颜色 */
+    /** 中心线颜色（默认 0x444444） */
     CENTER_COLOR: 0x999999,
 } as const;
 

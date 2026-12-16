@@ -1,7 +1,6 @@
 import {
     Scene,
     Color,
-    Fog,
     AmbientLight,
     DirectionalLight,
     GridHelper,
@@ -96,9 +95,10 @@ export class SceneManager {
      * @returns 网格实例
      */
     private createGrid(): GridHelper {
+        // divisions 默认 10，不重复传入。
         return new GridHelper(
             GRID_DEFAULTS.SIZE,
-            GRID_DEFAULTS.DIVISIONS,
+            undefined,
             GRID_DEFAULTS.CENTER_COLOR,
             GRID_DEFAULTS.COLOR,
         );
@@ -121,11 +121,6 @@ export class SceneManager {
     public createScene(): Scene {
         const scene = new Scene();
         scene.background = new Color(SCENE_DEFAULTS.BACKGROUND);
-        scene.fog = new Fog(
-            SCENE_DEFAULTS.FOG.color,
-            SCENE_DEFAULTS.FOG.near,
-            SCENE_DEFAULTS.FOG.far,
-        );
 
         // 浅色背景上环境光用半强度，避免和方向光叠在一起把浅色材质顶白。
         const ambientLight = new AmbientLight(
