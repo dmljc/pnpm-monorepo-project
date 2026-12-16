@@ -32,3 +32,7 @@ cache
 # Compodoc
 /packages/server/documentation/**
 
+
+# 超大本地演示模型，不纳入 Git（GitHub 单文件上限 100MB）
+apps/dashboard/public/big-park.glb
+apps/dashboard/public/a_jingzi.glb
