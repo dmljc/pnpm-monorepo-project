@@ -12,9 +12,34 @@ import {
     wrapperStyle,
 } from "./style";
 
+/** 超大模型所在的 GitHub Release 标签 */
+const MODEL_RELEASE_TAG = "models-v1";
+
+/** Release 资源根路径（也可被 VITE_MODEL_RELEASE_BASE 覆盖） */
+const MODEL_RELEASE_BASE =
+    import.meta.env.VITE_MODEL_RELEASE_BASE ??
+    `https://github.com/dmljc/pnpm-monorepo-project/releases/download/${MODEL_RELEASE_TAG}`;
+
+/**
+ * 超大模型地址：开发态用本地 public；其他环境走 Release。
+ * 开发态可用 Vite 代理 `/release-models/*` 验证线上地址。
+ */
+function largeModelUrl(fileName: string): string {
+    if (
+        import.meta.env.DEV &&
+        import.meta.env.VITE_USE_RELEASE_MODELS !== "true"
+    ) {
+        return `/${fileName}`;
+    }
+    if (import.meta.env.DEV) {
+        return `/release-models/${fileName}`;
+    }
+    return `${MODEL_RELEASE_BASE.replace(/\/$/, "")}/${fileName}`;
+}
+
 const SCENES = [
-    { id: "a_jingzi", label: "a_jingzi", url: "/a_jingzi.glb" },
-    { id: "big-park", label: "big-park", url: "/big-park.glb" },
+    { id: "a_jingzi", label: "a_jingzi", url: largeModelUrl("a_jingzi.glb") },
+    { id: "big-park", label: "big-park", url: largeModelUrl("big-park.glb") },
     { id: "park", label: "park", url: "/park.glb" },
 ] as const;
 

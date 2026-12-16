@@ -17,6 +17,13 @@ export default defineConfig({
                 changeOrigin: true,
                 rewrite: (path: string) => path.replace(/^\/api/, ""),
             },
+            // 代理 GitHub Release，避免浏览器直连下载大模型时的 CORS 限制
+            "/release-models": {
+                target: "https://github.com/dmljc/pnpm-monorepo-project/releases/download/models-v1",
+                changeOrigin: true,
+                rewrite: (path: string) =>
+                    path.replace(/^\/release-models/, ""),
+            },
         },
         cors: true,
     },
