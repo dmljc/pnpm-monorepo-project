@@ -1,3 +1,4 @@
+import { watchVisibility } from "./LifecycleManager";
 import type { Scene, PerspectiveCamera } from "three";
 import type { TthreeConfig } from "../core/interface";
 import type { RenderEngine } from "../core/RenderEngine";
@@ -31,36 +32,8 @@ export class AnimationManager {
     private frameUpdaters: Array<(dt: number, t: number) => unknown> = [];
 
     private dirty = true;
-    private readonly animationInterval: number;
-    private animationBudget = 0;
-    private pendingAnimationFrame = false;
-
-    private visibilityDocument?: Document;
     private readonly onVisibilityResume?: TthreeConfig["onVisibilityResume"];
-    private resumeController?: AbortController;
-
-    private readonly handleVisibilityChange = async (): Promise<void> => {
-        this.resumeController?.abort();
-        if (this.visibilityDocument?.visibilityState !== "visible") return;
-
-        // 先展示后台收到的状态，不等待网络请求。
-        this.invalidate();
-        if (!this.onVisibilityResume) return;
-
-        const controller = new AbortController();
-        this.resumeController = controller;
-        try {
-            await this.onVisibilityResume(controller.signal);
-            if (!controller.signal.aborted) this.invalidate();
-        } catch (error) {
-            if (!controller.signal.aborted) {
-                console.error("页面恢复后同步业务状态失败", error);
-            }
-        } finally {
-            if (this.resumeController === controller)
-                this.resumeController = undefined;
-        }
-    };
+    private stopWatchingVisibility?: () => void;
 
     /** 合并本轮绘制前的所有更新，包括控制器阻尼和异步模型加载。 */
     public readonly invalidate = (): void => {
@@ -81,7 +54,7 @@ export class AnimationManager {
      * @param getScene - 获取场景的函数
      * @param getCamera - 获取相机的函数
      * @param stats - Stats 实例（可选）
-     * @param options - 业务动画帧率与页面恢复同步回调
+     * @param options - 页面恢复同步回调
      */
     constructor(
         renderEngine: RenderEngine,
@@ -89,16 +62,13 @@ export class AnimationManager {
         getScene: () => Scene | undefined,
         getCamera: () => PerspectiveCamera | undefined,
         stats?: Stats,
-        options: Pick<TthreeConfig, "animationFPS" | "onVisibilityResume"> = {},
+        options: Pick<TthreeConfig, "onVisibilityResume"> = {},
     ) {
         this.renderEngine = renderEngine;
         this.cameraController = cameraController;
         this.getScene = getScene;
         this.getCamera = getCamera;
         this.onVisibilityResume = options.onVisibilityResume;
-        const fps = options.animationFPS ?? 30;
-        this.animationInterval =
-            1 / (Number.isFinite(fps) && fps > 0 ? fps : 30);
         this.stats = stats;
     }
 
@@ -154,12 +124,14 @@ export class AnimationManager {
             throw new Error("场景或相机未初始化，无法启动渲染循环");
         }
 
-        this.visibilityDocument =
-            this.renderEngine.renderer?.domElement.ownerDocument;
-        this.visibilityDocument?.addEventListener(
-            "visibilitychange",
-            this.handleVisibilityChange,
-        );
+        const doc = this.renderEngine.renderer?.domElement.ownerDocument;
+        if (doc) {
+            this.stopWatchingVisibility = watchVisibility(
+                doc,
+                this.invalidate,
+                this.onVisibilityResume,
+            );
+        }
         this.invalidate();
         this.cameraController.controls?.addEventListener(
             "change",
@@ -178,7 +150,7 @@ export class AnimationManager {
      * 渲染帧（内部方法）
      */
     private renderFrame(): void {
-        if (this.visibilityDocument?.hidden) return;
+        if (this.renderEngine.renderer?.domElement.ownerDocument.hidden) return;
 
         const scene = this.getScene();
         const camera = this.getCamera();
@@ -195,15 +167,14 @@ export class AnimationManager {
         // 更新控制器
         this.cameraController.update();
 
-        // 保留原有回调频率和 dt，只限制 GPU 绘制频率。旧回调没有返回值时视为动画中。
-        let animating = false;
+        // 只有显式返回 false 才表示本次更新无需绘制。
         for (const updater of this.frameUpdaters) {
             if (updater(this.deltaTime, this.elapsedTime) !== false) {
-                animating = true;
+                this.invalidate();
             }
         }
 
-        const rendered = this.shouldRender(animating);
+        const rendered = this.dirty;
         if (rendered) {
             this.dirty = false;
             this.renderEngine.render(scene, camera);
@@ -213,26 +184,6 @@ export class AnimationManager {
         if (renderer) {
             this.performancePanel?.update(renderer, rendered, scene, camera);
         }
-    }
-
-    private shouldRender(animating: boolean): boolean {
-        if (this.dirty || !animating) {
-            // 常驻回调从运动转为静止时，补画上一轮被限帧跳过的最终位置。
-            const draw = this.dirty || this.pendingAnimationFrame;
-            this.pendingAnimationFrame = false;
-            this.animationBudget = 0;
-            return draw;
-        }
-
-        this.animationBudget += this.deltaTime;
-        this.pendingAnimationFrame =
-            this.animationBudget + 1e-6 < this.animationInterval;
-        if (this.pendingAnimationFrame) return false;
-        // 保留刷新周期余量，长时间切到后台后不补绘积压帧。
-        this.animationBudget =
-            Math.max(0, this.animationBudget - this.animationInterval) %
-            this.animationInterval;
-        return true;
     }
 
     /**
@@ -259,20 +210,15 @@ export class AnimationManager {
      * @param updater - 要移除的回调函数
      */
     public removeFrameUpdater(updater: (dt: number, t: number) => void): void {
-        // 动画可能在限帧间隔内结束，确保最终位置可见。
-        if (this.frameUpdaters.includes(updater)) {
-            this.frameUpdaters = this.frameUpdaters.filter(
-                (item) => item !== updater,
-            );
-            this.invalidate();
-        }
+        this.frameUpdaters = this.frameUpdaters.filter(
+            (item) => item !== updater,
+        );
     }
 
     /**
      * 清空所有帧更新回调
      */
     public clearFrameUpdaters(): void {
-        if (this.frameUpdaters.length) this.invalidate();
         this.frameUpdaters = [];
     }
 
@@ -280,13 +226,8 @@ export class AnimationManager {
      * 停止渲染循环
      */
     public stop(): void {
-        this.visibilityDocument?.removeEventListener(
-            "visibilitychange",
-            this.handleVisibilityChange,
-        );
-        this.visibilityDocument = undefined;
-        this.resumeController?.abort();
-        this.resumeController = undefined;
+        this.stopWatchingVisibility?.();
+        this.stopWatchingVisibility = undefined;
         this.cameraController.controls?.removeEventListener(
             "change",
             this.invalidate,

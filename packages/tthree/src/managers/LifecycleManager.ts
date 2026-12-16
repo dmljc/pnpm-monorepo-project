@@ -62,3 +62,37 @@ export class LifecycleManager {
         return this.disposers.length;
     }
 }
+
+/** 页面恢复时先展示已有状态，异步同步完成后再重绘。 */
+export function watchVisibility(
+    doc: Document,
+    invalidate: () => void,
+    onResume?: (signal: AbortSignal) => void | Promise<void>,
+): () => void {
+    let pending: AbortController | undefined;
+    const onChange = async (): Promise<void> => {
+        pending?.abort();
+        if (doc.visibilityState !== "visible") return;
+
+        invalidate();
+        if (!onResume) return;
+        const controller = new AbortController();
+        pending = controller;
+        const { signal } = controller;
+        try {
+            await onResume(signal);
+            if (!signal.aborted) invalidate();
+        } catch (error) {
+            if (!signal.aborted)
+                console.error("页面恢复后同步业务状态失败", error);
+        } finally {
+            if (pending === controller) pending = undefined;
+        }
+    };
+
+    doc.addEventListener("visibilitychange", onChange);
+    return () => {
+        doc.removeEventListener("visibilitychange", onChange);
+        pending?.abort();
+    };
+}

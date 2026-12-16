@@ -4,8 +4,6 @@
 export interface TthreeConfig {
     /** 挂载的DOM元素 */
     container: HTMLElement;
-    /** 业务动画目标帧率，默认 30；相机交互与 invalidate 不受此限制。 */
-    animationFPS?: number;
     /**
      * 页面恢复可见时应用最新业务状态。异步同步完成后自动重绘。
      * 再次隐藏或停止时 signal 会中止，提交异步结果前请检查 signal.aborted。
