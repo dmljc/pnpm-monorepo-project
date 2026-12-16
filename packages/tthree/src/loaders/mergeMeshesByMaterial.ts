@@ -1,3 +1,8 @@
+/**
+ * 按材质合并网格
+ *
+ * 将同材质静态网格合并以降低 draw call；透明、蒙皮与变形目标保持独立
+ */
 import {
     BufferAttribute,
     BufferGeometry,
@@ -9,6 +14,7 @@ import {
     type Object3D,
 } from "three";
 
+/** Three.js 对象类型标记子集 */
 interface ObjectFlags {
     isMesh?: boolean;
     isSkinnedMesh?: boolean;
@@ -20,11 +26,13 @@ interface ObjectFlags {
     isCamera?: boolean;
 }
 
+/** 待合并的网格及其世界矩阵快照 */
 interface MergeMember {
     mesh: Mesh;
     matrixWorld: Matrix4;
 }
 
+/** 合并后仍需保留的对象及其世界矩阵快照 */
 interface KeptObject {
     object: Object3D;
     matrixWorld: Matrix4;

@@ -1,3 +1,8 @@
+/**
+ * 视锥统计工具
+ *
+ * 按包围球估算网格与三角形的视锥内外占比，用于性能诊断
+ */
 import {
     Frustum,
     Matrix4,
@@ -7,20 +12,36 @@ import {
     Scene,
 } from "three";
 
+/**
+ * 视锥剔除统计结果
+ */
 export interface FrustumStats {
+    /** 参与统计的网格总数 */
     totalMeshes: number;
+    /** 视锥内网格数 */
     visibleMeshes: number;
+    /** 视锥外网格数 */
     culledMeshes: number;
+    /** 视锥内三角形估算 */
     visibleTriangles: number;
+    /** 视锥外三角形估算 */
     culledTriangles: number;
 }
 
+/** 复用矩阵，避免每帧分配 */
 const projectionView = new Matrix4();
+
+/** 复用视锥体 */
 const frustum = new Frustum();
 
 /**
- * 按包围球估算视锥剔除结果，贴近 Three.js 对普通 Mesh 的默认裁剪方式。
- * 三角形按整 Mesh 归类，不是逐三角形裁剪结果。
+ * 按包围球估算视锥剔除结果
+ *
+ * 贴近 Three.js 对普通 Mesh 的默认裁剪；三角形按整 Mesh 归类，非逐三角形裁剪。
+ *
+ * @param scene - 场景
+ * @param camera - 透视相机
+ * @returns 剔除统计
  */
 export function measureFrustum(
     scene: Scene,
@@ -60,6 +81,12 @@ export function measureFrustum(
     return stats;
 }
 
+/**
+ * 估算网格三角形数量（含 InstancedMesh 实例倍数）
+ *
+ * @param mesh - 网格
+ * @returns 三角形个数
+ */
 export function estimateTriangles(mesh: Mesh): number {
     const geometry = mesh.geometry;
     const position = geometry.getAttribute("position");

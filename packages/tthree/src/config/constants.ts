@@ -1,8 +1,9 @@
 import { ACESFilmicToneMapping } from "three";
 
 /**
- * Three.js 基础封装常量定义
- * @packageDocumentation
+ * 默认常量配置
+ *
+ * 渲染器、相机、控制器、场景、网格与坐标轴的默认参数
  */
 
 /**
@@ -86,15 +87,21 @@ export const SCENE_DEFAULTS = {
      * 模型加载后按包围盒摆一次光源和阴影范围。
      */
     SHADOW: {
-        /** 孪生大屏默认分辨率。可配 1024–2048。 */
+        /** 孪生大屏默认分辨率，可配 1024–2048 */
         mapSize: 1024,
+        /** 阴影贴图边长下限 */
         mapSizeMin: 1024,
+        /** 阴影贴图边长上限 */
         mapSizeMax: 2048,
-        /** 大场景采用较强的侧向主光，增强接触阴影的明暗层次。 */
+        /** 大场景采用较强侧向主光，增强接触阴影层次 */
         directionalIntensity: 2.2,
+        /** 环境光强度（浅色背景上宜偏低） */
         ambientIntensity: 0.3,
+        /** 阴影深度偏移，减轻痤疮伪影 */
         bias: -0.00005,
+        /** 法线偏移相对 texel 的倍数 */
         normalBiasTexels: 1,
+        /** 主光方向（未归一化） */
         sunDirection: { x: 1, y: 1.5, z: 1 },
     },
 } as const;

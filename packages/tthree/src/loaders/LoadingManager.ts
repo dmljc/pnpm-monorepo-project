@@ -31,7 +31,7 @@ export interface LoadingManagerConfig {
 }
 
 /**
- * 加载管理器类：负责管理资源加载进度、回调和统计信息
+ * 加载管理器
  *
  * ## 使用示例
  *
@@ -73,7 +73,7 @@ export class LoadingManager {
     /** 是否正在加载 */
     private isLoading: boolean = false;
 
-    /** 加载统计信息 */
+    /** 加载统计：条目数、错误数与起止时间 */
     private stats = {
         totalItems: 0,
         loadedItems: 0,
@@ -95,7 +95,7 @@ export class LoadingManager {
     }
 
     /**
-     * 设置加载管理器的回调函数
+     * 绑定 Three.js LoadingManager 回调
      */
     private setupCallbacks(): void {
         // 开始加载回调

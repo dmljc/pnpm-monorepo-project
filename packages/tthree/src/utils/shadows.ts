@@ -1,3 +1,8 @@
+/**
+ * 阴影工具
+ *
+ * 提供阴影贴图尺寸钳制、模型阴影开关与方向光范围适配
+ */
 import {
     BackSide,
     Box3,
@@ -13,7 +18,7 @@ import {
 import { SCENE_DEFAULTS } from "../config/constants";
 
 /**
- * 把阴影贴图边长限制在孪生大屏常用区间，并落到 1024 / 2048。
+ * 把阴影贴图边长限制在孪生大屏常用区间，并落到 1024 / 2048
  *
  * @param size - 业务传入的边长
  * @returns 可用的阴影贴图边长

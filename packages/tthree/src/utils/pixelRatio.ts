@@ -1,7 +1,12 @@
+/**
+ * 像素比工具
+ *
+ * 按大屏策略与像素预算计算渲染器 pixelRatio
+ */
 import { RENDERER_DEFAULTS } from "../config/constants";
 
 /**
- * 按容器宽度和业务上限，算出本次可用的最大像素比。
+ * 按容器宽度和业务上限，算出本次可用的最大像素比
  *
  * @param cssWidth - 容器 CSS 宽度
  * @param maxPixelRatio - 业务显式上限；不传则按大屏策略自动选择

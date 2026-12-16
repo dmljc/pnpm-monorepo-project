@@ -59,7 +59,9 @@ export class AssetLoadManager {
     }
 
     /**
-     * 获取或创建模型加载器实例
+     * 获取或创建模型加载器实例（惰性）
+     *
+     * @returns 模型加载器 Promise
      */
     private getModelLoader(): Promise<ModelLoader> {
         if (!this.loaderPromise) {
@@ -69,7 +71,9 @@ export class AssetLoadManager {
     }
 
     /**
-     * 动态创建模型加载器
+     * 动态导入并创建模型加载器
+     *
+     * @returns 新建的模型加载器
      */
     private async createModelLoader(): Promise<ModelLoader> {
         const { ModelLoader } = await import("../loaders/ModelLoader");
@@ -100,7 +104,7 @@ export class AssetLoadManager {
      *
      * @param url - 模型文件的 URL
      * @param autoAddToScene - 是否自动添加到场景（默认 true）
-     * @returns Promise<ModelLoadResult | null> 加载结果，失败时返回 null
+     * @returns 加载结果，失败时返回 null
      */
     public async loadModel(
         url: string,
@@ -142,7 +146,7 @@ export class AssetLoadManager {
      *
      * @param urls - 模型文件 URL 数组
      * @param autoAddToScene - 是否自动添加到场景（默认 true）
-     * @returns Promise<ModelLoadResult[]> 成功加载的模型结果数组
+     * @returns 成功加载的模型结果数组
      */
     public async loadModels(
         urls: string[],

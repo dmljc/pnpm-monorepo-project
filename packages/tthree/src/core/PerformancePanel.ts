@@ -10,8 +10,9 @@ const UPDATE_INTERVAL_MS = 1000;
 const PANEL_TOP_PX = 52;
 
 /**
- * 性能面板。显示帧率、绘制量、模型大小和画面尺寸。
- * 由渲染循环每帧记一次，大约每秒改一次文字。
+ * 性能面板
+ *
+ * 显示帧率、绘制量、模型大小和画面尺寸；由渲染循环记账，约每秒刷新一次文字
  */
 export class PerformancePanel {
     /** 面板根节点 */
@@ -26,7 +27,7 @@ export class PerformancePanel {
     /** 绘制次数数值 */
     private readonly callsNode: HTMLSpanElement;
 
-    /** 三角形数值 */
+    /** 渲染三角形数值 */
     private readonly trianglesNode: HTMLSpanElement;
 
     /** 模型文件大小 */
@@ -38,20 +39,39 @@ export class PerformancePanel {
     /** 画布尺寸数值 */
     private readonly canvasNode: HTMLSpanElement;
 
-    /** 视锥诊断行，仅显式启用时挂载 */
+    /** Mesh 剔除率（仅启用视锥诊断时挂载） */
     private readonly meshRate?: HTMLSpanElement;
+
+    /** 三角形剔除率（仅启用视锥诊断时挂载） */
     private readonly triangleRate?: HTMLSpanElement;
 
     /** 自上次刷新以来的渲染帧数 */
     private frames = 0;
+
+    /** 采样窗口内是否发生过相机交互 */
     private cameraChanged = false;
+
+    /** 采样窗口内是否存在动画更新 */
     private animated = false;
+
+    /** 模型根节点到资源清单的映射 */
     private readonly files = new WeakMap<Object3D, readonly ModelResource[]>();
+
+    /** 场景三角形数值 */
     private readonly sceneTriangles: HTMLSpanElement;
 
+    /**
+     * 标记本采样窗口发生了相机变化
+     */
     public noteCameraChange(): void {
         this.cameraChanged = true;
     }
+
+    /**
+     * 记录已加载模型的资源清单，供文件大小统计使用
+     *
+     * @param result - 模型加载结果
+     */
     public trackModel(result: ModelLoadResult): void {
         if (result.resources) this.files.set(result.model, result.resources);
     }
@@ -59,6 +79,11 @@ export class PerformancePanel {
     /** 上次把数字写到界面上的时间 */
     private lastSample = 0;
 
+    /**
+     * 创建性能面板
+     *
+     * @param showFrustumStats - 是否显示视锥剔除诊断行
+     */
     constructor(showFrustumStats = false) {
         this.root = document.createElement("div");
         this.root.dataset.performancePanel = "true";
@@ -91,10 +116,13 @@ export class PerformancePanel {
     }
 
     /**
-     * 按实际绘制次数统计帧率，空闲时也刷新面板。
+     * 按实际绘制次数统计帧率；空闲时也刷新面板状态
      *
      * @param renderer - 当前渲染器
      * @param rendered - 本轮是否提交了绘制
+     * @param scene - 场景（用于资源与视锥统计）
+     * @param camera - 相机（用于视锥统计）
+     * @param animating - 本轮是否存在动画更新
      */
     public update(
         renderer: WebGLRenderer,
@@ -150,6 +178,11 @@ export class PerformancePanel {
         }
     }
 
+    /**
+     * 汇总场景文件大小与三角形总量
+     *
+     * @param scene - 当前场景
+     */
     private updateResources(scene: Scene): void {
         const files = new Map<string, ModelResource>();
         // 场景总量包含隐藏和视锥外的网格，不随观察角度变化。
@@ -282,6 +315,13 @@ function formatMegabytes(bytes: number): string {
     return `${(bytes / 1_000_000).toFixed(1)} MB`;
 }
 
+/**
+ * 计算百分比文案
+ *
+ * @param outside - 分子（如被剔除数量）
+ * @param total - 分母
+ * @returns 百分比字符串；总数为 0 时返回破折号
+ */
 function percent(outside: number, total: number): string {
     return total ? `${((outside / total) * 100).toFixed(1)}%` : "—";
 }

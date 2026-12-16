@@ -1,5 +1,7 @@
 /**
- * Three.js 应用实例配置选项
+ * Tthree 应用配置
+ *
+ * 创建应用实例时传入的初始化选项
  */
 export interface TthreeConfig {
     /** 挂载的DOM元素 */

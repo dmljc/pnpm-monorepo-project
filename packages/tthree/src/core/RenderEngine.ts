@@ -3,10 +3,10 @@ import { RENDERER_DEFAULTS } from "../config/constants";
 import { resolvePixelRatio } from "../utils/pixelRatio";
 
 /**
- * 渲染引擎配置选项
+ * 渲染引擎配置
  */
 export interface RenderEngineConfig {
-    /** 挂载的DOM元素 */
+    /** 挂载的 DOM 元素 */
     container: HTMLElement;
     /** 是否启用抗锯齿 */
     antialias?: boolean;
@@ -17,9 +17,11 @@ export interface RenderEngineConfig {
 }
 
 /**
- * 渲染引擎类：负责 WebGL 渲染器的创建、配置、渲染循环和资源管理
+ * 渲染引擎
  *
- * ## 使用示例
+ * 负责 WebGL 渲染器的创建、配置、渲染循环和资源管理
+ *
+ *  ## 使用示例
  *
  * ```typescript
  * import { RenderEngine } from 'tthree';
@@ -59,9 +61,9 @@ export class RenderEngine {
     private maxPixelRatio: number | undefined;
 
     /**
-     * 创建 RenderEngine 实例
+     * 创建渲染引擎实例
      *
-     * @param config - 渲染引擎配置选项
+     * @param config - 渲染引擎配置
      */
     constructor(config: RenderEngineConfig) {
         this.container = config.container;

@@ -1,5 +1,11 @@
+/**
+ * 静态几何 CPU 释放
+ *
+ * 顶点上传显卡后丢弃 CPU 副本，降低大模型内存占用
+ */
 import { BufferAttribute, BufferGeometry, type Object3D } from "three";
 
+/** 可能携带几何的场景对象 */
 interface GeometryObject extends Object3D {
     geometry?: BufferGeometry;
     isMesh?: boolean;
@@ -9,15 +15,20 @@ interface GeometryObject extends Object3D {
     isInstancedMesh?: boolean;
 }
 
+/** 可在上传完成后替换 CPU 数组的目标 */
 interface UploadTarget {
     array: ArrayBufferView;
     onUploadCallback?: () => void;
     onUpload: (callback: () => void) => void;
 }
 
+/** 已登记等待上传清空的属性，避免共用缓冲重复清空 */
 const scheduled = new WeakSet<object>();
 
+/** 本轮累计释放的 CPU 字节数 */
 let freedBytes = 0;
+
+/** 合并释放日志的定时器 */
 let logTimer: ReturnType<typeof setTimeout> | undefined;
 
 /**

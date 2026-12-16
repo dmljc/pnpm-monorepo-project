@@ -24,23 +24,36 @@ export class AnimationManager {
     /** 性能面板引用 */
     private performancePanel: PerformancePanel | undefined;
 
-    /** 帧时间数据 */
+    /** 当前帧间隔（秒） */
     private deltaTime: number = 0;
+
+    /** 累计运行时间（秒） */
     private elapsedTime: number = 0;
 
     /** 帧更新回调列表 */
     private frameUpdaters: Array<(dt: number, t: number) => unknown> = [];
 
+    /** 是否需要在本帧提交绘制 */
     private dirty = true;
+
+    /** 页面恢复可见时的业务同步回调 */
     private readonly onVisibilityResume?: TthreeConfig["onVisibilityResume"];
+
+    /** 取消页面可见性监听 */
     private stopWatchingVisibility?: () => void;
 
+    /** 相机变化时标记脏帧并通知性能面板 */
     private readonly onCameraChange = (): void => {
         this.performancePanel?.noteCameraChange();
         this.invalidate();
     };
 
-    /** 合并本轮绘制前的所有更新，包括控制器阻尼和异步模型加载。 */
+    /**
+     * 请求下一帧重绘
+     *
+     * @remarks
+     * 合并本轮绘制前的所有更新（控制器阻尼、异步加载等），同一帧多次调用只绘制一次
+     */
     public readonly invalidate = (): void => {
         this.dirty = true;
     };
@@ -115,6 +128,9 @@ export class AnimationManager {
 
     /**
      * 启动渲染循环
+     *
+     * @remarks
+     * 已在运行时直接返回，避免重复绑定监听与循环
      */
     public start(): void {
         // 避免重复启动
@@ -152,9 +168,10 @@ export class AnimationManager {
     }
 
     /**
-     * 渲染帧（内部方法）
+     * 执行单帧更新与按需绘制
      */
     private renderFrame(): void {
+        // 页面隐藏时跳过，节省 GPU
         if (this.renderEngine.renderer?.domElement.ownerDocument.hidden) return;
 
         const scene = this.getScene();
@@ -172,7 +189,7 @@ export class AnimationManager {
         // 更新控制器
         this.cameraController.update();
 
-        // 只有显式返回 false 才表示本次更新无需绘制。
+        // 只有显式返回 false 才表示本次更新无需绘制
         let animating = false;
         for (const updater of this.frameUpdaters) {
             if (updater(this.deltaTime, this.elapsedTime) !== false) {
@@ -202,7 +219,7 @@ export class AnimationManager {
     /**
      * 注册帧更新回调
      *
-     * 用于需要每帧更新的扩展模块
+     * 供需要每帧推进的扩展模块使用
      *
      * @param updater - 每帧调用的回调函数，参数为 (deltaTime, elapsedTime)
      *

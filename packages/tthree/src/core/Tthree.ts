@@ -12,9 +12,10 @@ import { AssetLoadManager } from "../managers/AssetLoadManager";
 import { PerformancePanel } from "./PerformancePanel";
 
 /**
- * Three.js 应用类：负责 Three.js 应用的创建、初始化、渲染和销毁
+ * Three.js 应用入口
  *
- * ## 使用示例
+ * 负责应用的创建、初始化、渲染循环、模型加载与销毁
+ *  ## 使用示例
  * @example
  * ```typescript
  * // 1. 创建实例
@@ -107,7 +108,7 @@ export class Tthree {
     }
 
     /**
-     * 设置尺寸自适应
+     * 设置尺寸自适应监听
      */
     private setupAutoResize(): void {
         this.resizeManager = new ResizeManager(
@@ -126,13 +127,9 @@ export class Tthree {
     /**
      * 初始化应用
      *
-     * 1. 创建场景
-     * 2. 创建相机
-     * 3. 创建渲染器
-     * 4. 创建控制器
-     * 5. 启用尺寸自适应
-     * 6. 设置初始化标记
-     * @returns this - 支持链式调用
+     * 创建场景、相机、渲染器与控制器，启用尺寸自适应并启动渲染循环。
+     *
+     * @returns this，支持链式调用
      */
     public init(): this {
         if (this.lifecycleManager.isInitialized()) {
@@ -249,33 +246,37 @@ export class Tthree {
         return this;
     }
 
-    /** 获取场景实例
+    /**
+     * 获取场景实例
      *
-     * @returns 场景实例(Scene)
+     * @returns 场景实例
      */
     public get scene() {
         return this.sceneManager?.scene;
     }
 
-    /** 获取相机实例
+    /**
+     * 获取相机实例
      *
-     * @returns 相机实例(PerspectiveCamera)
+     * @returns 透视相机实例
      */
     public get camera() {
         return this.cameraController?.camera;
     }
 
-    /** 获取渲染器实例
+    /**
+     * 获取渲染器实例
      *
-     * @returns 渲染器实例(WebGLRenderer)
+     * @returns WebGL 渲染器实例
      */
     public get renderer() {
         return this.renderEngine?.renderer;
     }
 
-    /** 获取 OrbitControls 控制器实例
+    /**
+     * 获取轨道控制器实例
      *
-     * @returns 控制器实例(OrbitControls)
+     * @returns OrbitControls 实例
      */
     public get controls() {
         return this.cameraController?.controls;
@@ -284,7 +285,7 @@ export class Tthree {
     /**
      * 获取应用运行状态
      *
-     * @returns 是否正在运行(boolean)
+     * @returns 是否正在运行
      */
     public getIsRunning(): boolean {
         return this.renderEngine.getIsRunning();
@@ -293,7 +294,7 @@ export class Tthree {
     /**
      * 获取容器元素
      *
-     * @returns 容器DOM元素(HTMLElement)
+     * @returns 挂载容器 DOM 元素
      */
     public getContainer(): HTMLElement {
         return this.container;
@@ -302,11 +303,9 @@ export class Tthree {
     /**
      * 向场景添加网格对象
      *
-     * **功能说明：**
-     * - 自动将网格添加到场景中
-     * - 如果未初始化，会自动调用 init()
+     * 未初始化时会自动调用 {@link Tthree.init}。
      *
-     * @param mesh 要添加的网格对象
+     * @param mesh - 要添加的网格对象
      * @example
      * ```typescript
      * const app = new Tthree({
@@ -328,13 +327,13 @@ export class Tthree {
     /**
      * 获取容器尺寸
      *
-     * @returns 容器宽度和高度(number, number)
+     * @returns 容器宽度和高度
      */
     public getContainerSize(): { width: number; height: number } {
         if (this.resizeManager) {
             return this.resizeManager.getContainerSize();
         }
-        // 初始化前的回退方案
+        // 初始化前尚无 ResizeManager，直接读 DOM
         const rect = this.container.getBoundingClientRect();
         return {
             width: rect.width,
@@ -343,7 +342,9 @@ export class Tthree {
     }
 
     /**
-     * 获取或创建资源加载管理器实例
+     * 获取或创建资源加载管理器（惰性创建）
+     *
+     * @returns 资源加载管理器实例
      */
     private getAssetLoadManager(): AssetLoadManager {
         if (!this.assetLoadManager) {
@@ -356,7 +357,7 @@ export class Tthree {
                     onLoadComplete: () => {
                         // 先调用用户的回调（如果有）
                         config?.onLoadComplete?.();
-                        // 如果用户没有提供回调，自动启动动画
+                        // 未提供完成回调时自动确保渲染循环在跑
                         if (!config?.onLoadComplete) {
                             this.animate();
                         }
@@ -372,19 +373,13 @@ export class Tthree {
     }
 
     /**
-     * 加载 GLTF/GLB 3D 模型
+     * 加载 GLTF/GLB 模型
      *
-     * **功能说明：**
-     * - 自动创建模型加载器
-     * - 自动将模型添加到场景
-     * - 内置错误处理，无需外部 try-catch
-     * - 通过 `onLoadProgress` 把加载进度交给页面绘制
-     * - 如果未初始化，会自动调用 init()
+     * 未初始化时会自动 init；内置错误处理，失败返回 null。
      *
-     * @param url - 模型文件的 URL
+     * @param url - 模型文件 URL
      * @param autoAddToScene - 是否自动添加到场景（默认 true）
-     * @returns Promise<ModelLoadResult | null> 加载结果，失败时返回 null
-     *
+     * @returns 加载结果，失败时返回 null
      * @example
      * ```typescript
      * // 基础使用（无需 try-catch）
@@ -424,10 +419,7 @@ export class Tthree {
     /**
      * 批量加载多个模型
      *
-     * **功能说明：**
-     * - 内置错误处理，部分失败不影响其他模型加载
-     * - 自动将成功加载的模型添加到场景
-     * - 无需外部 try-catch
+     * 部分失败不影响其余模型；成功项可按需自动入景。
      *
      * @param urls - 模型文件 URL 数组
      * @param autoAddToScene - 是否自动添加到场景（默认 true）
@@ -542,15 +534,10 @@ export class Tthree {
     /**
      * 注册帧更新回调
      *
-     * 回调在动画结束后应移除，或在画面未变时返回 false。
+     * 动画结束后应移除；画面未变时可返回 false 跳过绘制。
      *
-     * @param updater - 每帧调用的回调函数，参数为 (deltaTime, elapsedTime)
-     * @returns this - 支持链式调用
-     *
-     * @example
-     * ```typescript
-     * app.addFrameUpdater((delta) => mixer.update(delta));
-     * ```
+     * @param updater - 每帧回调，参数为 (deltaTime, elapsedTime)
+     * @returns this，支持链式调用
      */
     public addFrameUpdater(updater: (dt: number, t: number) => unknown): this {
         if (!this.animationManager) {
@@ -575,7 +562,7 @@ export class Tthree {
      * 移除帧更新回调
      *
      * @param updater - 要移除的回调函数
-     * @returns this - 支持链式调用
+     * @returns this，支持链式调用
      */
     public removeFrameUpdater(updater: (dt: number, t: number) => void): this {
         if (this.animationManager) {
@@ -587,7 +574,7 @@ export class Tthree {
     /**
      * 清空所有帧更新回调
      *
-     * @returns this - 支持链式调用
+     * @returns this，支持链式调用
      */
     public clearFrameUpdaters(): this {
         if (this.animationManager) {
@@ -599,7 +586,7 @@ export class Tthree {
     /**
      * 停止应用和动画循环
      *
-     * @returns this - 支持链式调用
+     * @returns this，支持链式调用
      */
     public stop(): this {
         if (this.animationManager) {
@@ -619,7 +606,7 @@ export class Tthree {
 
         this.stop();
 
-        // 先执行外部扩展的清理
+        // 先执行外部扩展的清理，再释放内部管理器
         this.lifecycleManager.dispose();
 
         // 释放动画管理器

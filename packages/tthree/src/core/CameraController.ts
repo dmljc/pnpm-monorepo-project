@@ -3,7 +3,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CAMERA_DEFAULTS, CONTROLS_DEFAULTS } from "../config/constants";
 
 /**
- * 相机控制器配置选项
+ * 相机控制器配置
  */
 export interface CameraControllerConfig {
     /** 容器尺寸 */
@@ -15,7 +15,9 @@ export interface CameraControllerConfig {
 }
 
 /**
- * 相机控制器类：负责相机的创建、配置、控制器管理和尺寸自适应
+ * 相机控制器
+ *
+ * 负责相机的创建、配置、轨道控制器管理和尺寸自适应
  */
 export class CameraController {
     /** 相机实例 */
@@ -31,9 +33,9 @@ export class CameraController {
     private enableControls: boolean;
 
     /**
-     * 创建 CameraController 实例
+     * 创建相机控制器实例
      *
-     * @param config - 相机控制器配置选项
+     * @param config - 相机控制器配置
      */
     constructor(config: CameraControllerConfig) {
         this.containerSize = config.containerSize;
@@ -42,6 +44,7 @@ export class CameraController {
 
     /**
      * 创建透视相机
+     *
      * @returns 配置好的相机实例
      */
     public createCamera(): PerspectiveCamera {

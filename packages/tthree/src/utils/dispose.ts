@@ -1,3 +1,8 @@
+/**
+ * 资源释放工具
+ *
+ * 递归释放几何、材质与纹理，避免 Three.js 对象泄漏
+ */
 import {
     Mesh,
     Material,
@@ -8,9 +13,7 @@ import {
     Line,
 } from "three";
 
-/**
- * 材质中可能包含纹理的属性键名
- */
+/** 材质中可能包含纹理的属性键名 */
 const MATERIAL_TEXTURE_KEYS = [
     "map",
     "lightMap",
@@ -26,18 +29,15 @@ const MATERIAL_TEXTURE_KEYS = [
     "displacementMap",
 ] as const;
 
-/**
- * 定义具有 dispose 方法的对象接口
- */
+/** 具有 dispose 方法的对象 */
 interface Disposable {
     dispose(): void;
 }
 
 /**
- * 释放材质上的纹理资源。
+ * 释放材质上的纹理资源
  *
- * @param material - 材质实例。
- * @public
+ * @param material - 材质实例
  */
 export function disposeMaterialTextures(material: Material): void {
     if (!material) return;
@@ -54,10 +54,9 @@ export function disposeMaterialTextures(material: Material): void {
 }
 
 /**
- * 释放材质资源。
+ * 释放材质资源（含其上的纹理）
  *
- * @param material - 材质或材质数组。
- * @public
+ * @param material - 材质或材质数组
  */
 export function disposeMaterial(
     material: Material | Material[] | undefined,
@@ -74,10 +73,9 @@ export function disposeMaterial(
 }
 
 /**
- * 释放几何体资源。
+ * 释放几何体资源
  *
- * @param geometry - 几何体。
- * @public
+ * @param geometry - 几何体
  */
 export function disposeGeometry(geometry: BufferGeometry | undefined): void {
     if (geometry) {
@@ -86,10 +84,9 @@ export function disposeGeometry(geometry: BufferGeometry | undefined): void {
 }
 
 /**
- * 递归释放 Object3D 及其子对象的所有资源（几何体、材质、纹理）。
+ * 递归释放 Object3D 及其子对象的资源（几何、材质、纹理）
  *
- * @param object - 要释放的对象。
- * @public
+ * @param object - 要释放的对象
  */
 export function disposeObject(object: Object3D): void {
     if (!object) return;
@@ -118,7 +115,10 @@ export function disposeObject(object: Object3D): void {
 }
 
 /**
- * 类型守卫：判断对象是否具有 dispose 方法
+ * 判断对象是否具有 dispose 方法
+ *
+ * @param obj - 待检测对象
+ * @returns 是否可 dispose
  */
 function thisIsDisposable(obj: unknown): obj is Disposable {
     return (

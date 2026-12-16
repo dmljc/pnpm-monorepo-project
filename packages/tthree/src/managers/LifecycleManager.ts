@@ -63,7 +63,16 @@ export class LifecycleManager {
     }
 }
 
-/** 页面恢复时先展示已有状态，异步同步完成后再重绘。 */
+/**
+ * 监听页面可见性变化
+ *
+ * 恢复可见时先展示已有状态，异步同步完成后再重绘。
+ *
+ * @param doc - 关联文档
+ * @param invalidate - 请求重绘的回调
+ * @param onResume - 页面恢复时的业务同步（可选）
+ * @returns 取消监听的函数
+ */
 export function watchVisibility(
     doc: Document,
     invalidate: () => void,

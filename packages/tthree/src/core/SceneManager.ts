@@ -22,7 +22,7 @@ import {
 } from "../utils";
 
 /**
- * 场景管理器配置选项
+ * 场景管理器配置
  */
 export interface SceneManagerConfig {
     /** 是否显示网格 */
@@ -36,8 +36,9 @@ export interface SceneManagerConfig {
 }
 
 /**
- * 场景管理器类：负责场景的创建、配置、对象管理和资源清理
+ * 场景管理器
  *
+ * 负责场景的创建、配置、对象管理和资源清理
  * ## 使用示例
  *
  * ```typescript
@@ -79,9 +80,9 @@ export class SceneManager {
     private readonly shadowMapSize: number;
 
     /**
-     * 创建 SceneManager 实例
+     * 创建场景管理器实例
      *
-     * @param config - 场景管理器配置选项
+     * @param config - 场景管理器配置
      */
     constructor(config: SceneManagerConfig = {}) {
         this.config = config;

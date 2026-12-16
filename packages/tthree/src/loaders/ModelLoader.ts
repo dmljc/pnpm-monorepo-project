@@ -6,6 +6,7 @@ import { mergeMeshesByMaterial } from "./mergeMeshesByMaterial";
 import { releaseStaticGeometryCpu } from "./releaseStaticGeometryCpu";
 import { disposeObject } from "../utils";
 
+/** glTF 解析器内部缓存字段（用于加载后释放原始缓冲） */
 interface GltfParserResources {
     cache?: { removeAll?: () => void };
     associations?: { clear: () => void };
@@ -23,10 +24,11 @@ interface GltfParserResources {
 }
 
 /**
- * 丢掉 glTF 解析器持有的原始二进制和节点缓存。
- * 场景里的网格会继续持有自己的顶点，材质纹理也不经过这里。
+ * 释放 glTF 解析器持有的原始二进制与节点缓存
  *
- * @param gltf - 已经解析完成的 glTF
+ * 场景网格仍持有各自顶点；材质与纹理不经此处释放。
+ *
+ * @param gltf - 已解析完成的 glTF
  */
 function releaseLoadedGltf(gltf: GLTF): void {
     const record = gltf as unknown as { parser?: GltfParserResources };
@@ -95,6 +97,7 @@ export interface ModelLoaderConfig {
  * 模型加载结果
  */
 export interface ModelLoadResult {
+    /** 主文件及外部资源清单 */
     resources?: readonly ModelResource[];
     /** 加载的模型对象 */
     model: Group | Object3D;
@@ -102,7 +105,7 @@ export interface ModelLoadResult {
     gltf: GLTF;
     /** 模型 URL */
     url: string;
-    /** 模型主文件及可统计外部资源的总字节数。读不到时为 0 */
+    /** 主文件及可统计外部资源的总字节数；读不到时为 0 */
     bytes: number;
 }
 
@@ -237,7 +240,7 @@ export class ModelLoader {
         // 检查缓存
         if (useCache && this.cache.has(url)) {
             const cached = this.cache.get(url)!;
-            // 克隆模型以避免共享引用
+            // 克隆模型，避免调用方与缓存共享同一场景图
             return {
                 ...cached,
                 model: cached.model.clone(),
@@ -444,13 +447,29 @@ export class ModelLoader {
     }
 }
 
+/**
+ * 模型关联资源项
+ */
 export interface ModelResource {
+    /** 资源完整 URL */
     url: string;
+    /** 资源类型：主文件 / 外部缓冲 / 外部贴图 */
     kind: "main" | "buffer" | "image";
+    /** 字节数；未知时为 0 */
     bytes: number;
 }
 
-/** 内嵌资源已经包含在主文件内。外部文件按完整 URL 去重，保留查询参数。 */
+/**
+ * 汇总模型主文件与外部资源清单
+ *
+ * @remarks
+ * 内嵌资源已计入主文件；外部文件按完整 URL 去重（保留查询参数）
+ *
+ * @param url - 主模型 URL
+ * @param reportedTotal - 加载器上报的主文件字节数
+ * @param gltf - 已解析的 glTF
+ * @returns 资源清单
+ */
 function modelResources(
     url: string,
     reportedTotal: number,

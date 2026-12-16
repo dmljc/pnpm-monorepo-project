@@ -1,8 +1,4 @@
-/**
- * 管理器模块导出
- *
- * 包含所有功能管理器类
- */
+/** 管理器模块：生命周期、尺寸、动画与资源加载 */
 export { LifecycleManager } from "./LifecycleManager";
 export { ResizeManager } from "./ResizeManager";
 export { AnimationManager } from "./AnimationManager";
