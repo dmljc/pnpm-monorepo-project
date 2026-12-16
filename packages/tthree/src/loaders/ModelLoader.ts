@@ -101,7 +101,7 @@ export interface ModelLoadResult {
     gltf: GLTF;
     /** 模型 URL */
     url: string;
-    /** 模型文件字节数。读不到时为 0 */
+    /** 模型主文件及可统计外部资源的总字节数。读不到时为 0 */
     bytes: number;
 }
 
@@ -252,7 +252,7 @@ export class ModelLoader {
             this.gltfLoader.load(
                 url,
                 (gltf: GLTF) => {
-                    const bytes = modelFileBytes(url, reportedBytes);
+                    const bytes = modelFileBytes(url, reportedBytes, gltf);
                     void this.finishLoad(
                         gltf,
                         url,
@@ -443,25 +443,64 @@ export class ModelLoader {
 }
 
 /**
- * 读取模型文件的字节数。优先用浏览器记录的解码后大小。
+ * 统计模型主文件及 glTF 明确引用的外部 buffer / texture 资源。
+ * 对 GLB 通常只有主文件；对 glTF 则按 JSON 中的 URI 精确匹配，避免把同目录其他模型算进来。
  *
  * @param url - 模型地址
- * @param reportedTotal - 下载进度里带上的总字节数
- * @returns 文件字节数。两边都没有时返回 0
+ * @param reportedTotal - 主文件下载进度报告的字节数
+ * @param gltf - 已解析完成的模型
+ * @returns Resource Timing 可读取资源的总字节数
  */
-function modelFileBytes(url: string, reportedTotal: number): number {
-    const pathname = new URL(url, window.location.href).pathname;
+function modelFileBytes(
+    url: string,
+    reportedTotal: number,
+    gltf: GLTF,
+): number {
+    const modelUrl = new URL(url, window.location.href);
+    const resourceUrls = new Set<string>([modelUrl.href]);
+    const json = gltf.parser.json as {
+        buffers?: Array<{ uri?: string }>;
+        images?: Array<{ uri?: string }>;
+    };
+
+    for (const resource of [...(json.buffers ?? []), ...(json.images ?? [])]) {
+        if (!resource.uri || resource.uri.startsWith("data:")) continue;
+        try {
+            resourceUrls.add(new URL(resource.uri, modelUrl).href);
+        } catch {
+            // 忽略无效或无法解析的资源 URI。
+        }
+    }
+
     const entries = performance.getEntriesByType(
         "resource",
     ) as PerformanceResourceTiming[];
-    const matched = entries.filter((entry) => {
-        try {
-            return new URL(entry.name).pathname === pathname;
-        } catch {
-            return false;
-        }
-    });
-    const decoded = matched[matched.length - 1]?.decodedBodySize ?? 0;
-    if (decoded > 0) return decoded;
-    return reportedTotal > 0 ? reportedTotal : 0;
+    let total = 0;
+    const counted = new Set<string>();
+
+    for (const resourceUrl of resourceUrls) {
+        const target = new URL(resourceUrl);
+        const entry = [...entries].reverse().find((candidate) => {
+            try {
+                const candidateUrl = new URL(candidate.name);
+                return (
+                    candidateUrl.origin === target.origin &&
+                    candidateUrl.pathname === target.pathname &&
+                    candidateUrl.search === target.search
+                );
+            } catch {
+                return false;
+            }
+        });
+
+        const key = `${target.origin}${target.pathname}${target.search}`;
+        if (!entry || counted.has(key)) continue;
+        counted.add(key);
+
+        // decodedBodySize 表示解压后的资源体积；跨域未授权时可能为 0，此时退回传输体积。
+        total += entry.decodedBodySize || entry.transferSize || 0;
+    }
+
+    // Resource Timing 受缓存与跨域 TAO 限制；至少保留主文件进度回调的大小。
+    return total || reportedTotal || 0;
 }

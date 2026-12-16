@@ -7,13 +7,20 @@ import {
     GridHelper,
     AxesHelper,
     Mesh,
+    Box3,
+    type Object3D,
 } from "three";
 import {
     SCENE_DEFAULTS,
     GRID_DEFAULTS,
     AXES_DEFAULTS,
 } from "../config/constants";
-import { disposeObject } from "../utils";
+import {
+    clampShadowMapSize,
+    disposeObject,
+    enableObjectShadows,
+    fitDirectionalShadow,
+} from "../utils";
 
 /**
  * 场景管理器配置选项
@@ -23,6 +30,10 @@ export interface SceneManagerConfig {
     showGrid?: boolean;
     /** 是否显示坐标轴 */
     showAxes?: boolean;
+    /** 是否启用实时阴影 */
+    enableShadows?: boolean;
+    /** 阴影贴图边长，1024–2048 */
+    shadowMapSize?: number;
 }
 
 /**
@@ -56,6 +67,18 @@ export class SceneManager {
     /** 场景配置 */
     private config: SceneManagerConfig;
 
+    /** 投射阴影的方向光 */
+    private directionalLight: DirectionalLight | undefined;
+
+    /** 已加载内容的包围盒，加载后用来摆一次阴影 */
+    private contentBox: Box3 | undefined;
+
+    /** 是否启用实时阴影 */
+    private readonly enableShadows: boolean;
+
+    /** 阴影贴图边长 */
+    private readonly shadowMapSize: number;
+
     /**
      * 创建 SceneManager 实例
      *
@@ -63,6 +86,8 @@ export class SceneManager {
      */
     constructor(config: SceneManagerConfig = {}) {
         this.config = config;
+        this.enableShadows = config.enableShadows === true;
+        this.shadowMapSize = clampShadowMapSize(config.shadowMapSize);
     }
 
     /**
@@ -102,14 +127,28 @@ export class SceneManager {
             SCENE_DEFAULTS.FOG.far,
         );
 
-        // 添加环境光（浅色背景下可以减弱）
-        const ambientLight = new AmbientLight(0xffffff);
+        // 浅色背景上环境光用半强度，避免和方向光叠在一起把浅色材质顶白。
+        const ambientLight = new AmbientLight(
+            0xffffff,
+            SCENE_DEFAULTS.SHADOW.ambientIntensity,
+        );
         scene.add(ambientLight);
 
-        // 添加方向光
-        const directionalLight = new DirectionalLight(0xffffff);
-        directionalLight.position.set(10, 10, 10);
+        // 方向光负责主照明。阴影按需开启，模型进来后再按包围盒摆一次范围。
+        const directionalLight = new DirectionalLight(
+            0xffffff,
+            SCENE_DEFAULTS.SHADOW.directionalIntensity,
+        );
+        directionalLight.castShadow = this.enableShadows;
+        directionalLight.shadow.mapSize.set(
+            this.shadowMapSize,
+            this.shadowMapSize,
+        );
+        directionalLight.shadow.bias = SCENE_DEFAULTS.SHADOW.bias;
+        directionalLight.shadow.autoUpdate = false;
         scene.add(directionalLight);
+        scene.add(directionalLight.target);
+        this.directionalLight = directionalLight;
 
         // 添加网格和坐标轴（根据配置）
         if (this.config.showGrid) {
@@ -134,7 +173,50 @@ export class SceneManager {
             throw new Error("场景未初始化，无法添加网格");
         }
 
+        if (this.enableShadows) {
+            enableObjectShadows(mesh);
+        }
         this.scene.add(mesh);
+        this.noteShadowContent(mesh);
+    }
+
+    /**
+     * 把新加入的模型并进阴影包围范围。
+     *
+     * @param root - 模型或网格
+     */
+    public noteShadowContent(root: Object3D): void {
+        root.updateWorldMatrix(true, true);
+        const box = new Box3().setFromObject(root);
+        if (box.isEmpty()) return;
+
+        if (this.contentBox) {
+            this.contentBox.union(box);
+        } else {
+            this.contentBox = box.clone();
+        }
+
+        if (this.enableShadows && this.directionalLight) {
+            fitDirectionalShadow(this.directionalLight, this.contentBox);
+        }
+    }
+
+    /**
+     * 标记下一帧重算阴影贴图。小车移动、设备位姿变化后调用。
+     *
+     * @returns 是否已成功标记
+     */
+    public updateShadows(): boolean {
+        if (!this.enableShadows || !this.directionalLight?.castShadow) {
+            return false;
+        }
+        this.directionalLight.shadow.needsUpdate = true;
+        return true;
+    }
+
+    /** 当前是否启用了实时阴影 */
+    public getEnableShadows(): boolean {
+        return this.enableShadows;
     }
 
     /**
@@ -158,6 +240,8 @@ export class SceneManager {
             // 使用递归释放场景中所有对象的资源
             disposeObject(this.scene);
             this.scene = undefined;
+            this.directionalLight = undefined;
+            this.contentBox = undefined;
         }
     }
 }

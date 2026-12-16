@@ -1,4 +1,4 @@
-import { Mesh } from "three";
+import { Box3, Mesh, Vector3, type Object3D } from "three";
 import type Stats from "three/addons/libs/stats.module.js";
 import { RenderEngine } from "./RenderEngine";
 import { SceneManager } from "./SceneManager";
@@ -90,6 +90,8 @@ export class Tthree {
         this.sceneManager = new SceneManager({
             showGrid: config.showGrid,
             showAxes: config.showAxes,
+            enableShadows: config.enableShadows,
+            shadowMapSize: config.shadowMapSize,
         });
 
         // 初始化相机控制器
@@ -101,7 +103,10 @@ export class Tthree {
         });
 
         // 初始化渲染引擎
-        this.renderEngine = new RenderEngine({ container: config.container });
+        this.renderEngine = new RenderEngine({
+            container: config.container,
+            maxPixelRatio: config.maxPixelRatio,
+        });
     }
 
     /**
@@ -115,6 +120,7 @@ export class Tthree {
                 this.cameraController.updateSize(width, height);
                 // 更新渲染器尺寸
                 this.renderEngine.setSize(width, height);
+                this.invalidate();
             },
         );
         this.resizeManager.start();
@@ -157,10 +163,19 @@ export class Tthree {
             this.renderEngine.createRenderer({
                 container: config.container,
                 antialias: config.antialias,
+                enableShadows: config.enableShadows,
+                maxPixelRatio: config.maxPixelRatio,
             });
         } else {
             this.renderEngine.renderer = config.renderer;
+            config.renderer.shadowMap.enabled = config.enableShadows === true;
             this.container.appendChild(config.renderer.domElement);
+        }
+
+        // 先按当前容器应用尺寸与像素比，不依赖 ResizeObserver 首次回调时机。
+        {
+            const size = this.getContainerSize();
+            this.renderEngine.setSize(size.width, size.height);
         }
 
         // 初始化控制器
@@ -177,6 +192,8 @@ export class Tthree {
             this.cameraController,
             () => this.scene,
             () => this.camera,
+            this.stats,
+            config,
         );
 
         // Stats 按需加载，避免内核静态依赖 three/addons
@@ -185,7 +202,9 @@ export class Tthree {
         }
 
         if (config.showPerformancePanel && this.renderer) {
-            this.performancePanel = new PerformancePanel();
+            this.performancePanel = new PerformancePanel(
+                config.showFrustumStats,
+            );
             this.performancePanel.mount();
             this.animationManager.setPerformancePanel(this.performancePanel);
         }
@@ -347,6 +366,7 @@ export class Tthree {
                     },
                     onLoadError: config?.onLoadError,
                     mergeMeshesByMaterial: config?.mergeMeshesByMaterial,
+                    enableShadows: config?.enableShadows,
                 },
                 () => this.scene,
             );
@@ -397,6 +417,10 @@ export class Tthree {
         const manager = this.getAssetLoadManager();
         const result = await manager.loadModel(url, autoAddToScene);
         this.rememberModelBytes(result, autoAddToScene);
+        if (result && autoAddToScene) {
+            this.sceneManager.noteShadowContent(result.model);
+            this.invalidate();
+        }
         return result;
     }
 
@@ -438,6 +462,12 @@ export class Tthree {
         const results = await manager.loadModels(urls, autoAddToScene);
         for (const result of results) {
             this.rememberModelBytes(result, autoAddToScene);
+            if (autoAddToScene) {
+                this.sceneManager.noteShadowContent(result.model);
+            }
+        }
+        if (autoAddToScene && results.length) {
+            this.invalidate();
         }
         return results;
     }
@@ -470,10 +500,67 @@ export class Tthree {
         this.animationManager.start();
     }
 
+    /** 直接修改模型、轨迹或告警材质后请求重绘。同一帧内多次调用只绘制一次。 */
+    public invalidate(): this {
+        this.animationManager?.invalidate();
+        return this;
+    }
+
+    /**
+     * 请求下一帧重算阴影贴图并重绘。
+     * 静态场景加载后会自动冻结；小车移动、设备位姿变化时再调用。
+     */
+    public updateShadows(): this {
+        if (this.sceneManager.updateShadows()) {
+            this.invalidate();
+        }
+        return this;
+    }
+
+    /**
+     * 将相机取景到指定对象，适用于单体模型预览。
+     *
+     * @param object - 需要完整显示的对象
+     * @param padding - 取景留白系数，默认 1.35
+     */
+    public fitCameraToObject(object: Object3D, padding = 1.35): this {
+        const camera = this.camera;
+        if (!camera) return this;
+
+        object.updateWorldMatrix(true, true);
+        const bounds = new Box3().setFromObject(object);
+        if (bounds.isEmpty()) return this;
+
+        const center = bounds.getCenter(new Vector3());
+        const size = bounds.getSize(new Vector3());
+        const radius =
+            Math.max(size.length() * 0.5, 0.01) * Math.max(padding, 1);
+        const halfFov = (camera.fov * Math.PI) / 360;
+        const distance = radius / Math.sin(halfFov);
+
+        camera.position.set(
+            center.x + distance * 0.45,
+            center.y + distance * 0.3,
+            center.z + distance,
+        );
+        camera.near = Math.max(distance / 1000, 0.001);
+        camera.far = Math.max(distance * 10, camera.near + 1);
+        camera.lookAt(center);
+        camera.updateProjectionMatrix();
+
+        if (this.controls) {
+            this.controls.target.copy(center);
+            this.controls.update();
+        }
+
+        this.invalidate();
+        return this;
+    }
+
     /**
      * 注册帧更新回调
      *
-     * 用于需要每帧更新的扩展模块
+     * 回调在动画结束后应移除，或在画面未变时返回 false。
      *
      * @param updater - 每帧调用的回调函数，参数为 (deltaTime, elapsedTime)
      * @returns this - 支持链式调用
@@ -483,7 +570,7 @@ export class Tthree {
      * app.addFrameUpdater((delta) => mixer.update(delta));
      * ```
      */
-    public addFrameUpdater(updater: (dt: number, t: number) => void): this {
+    public addFrameUpdater(updater: (dt: number, t: number) => unknown): this {
         if (!this.animationManager) {
             throw new Error("动画管理器未初始化，请先调用 init()");
         }

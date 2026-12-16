@@ -1,4 +1,4 @@
-import { SRGBColorSpace } from "three";
+import { ACESFilmicToneMapping, SRGBColorSpace } from "three";
 
 /**
  * Three.js 基础封装常量定义
@@ -21,8 +21,26 @@ export const RENDERER_DEFAULTS = {
     /** 渲染器输出配置 */
     OUTPUT: {
         colorSpace: SRGBColorSpace,
-        toneMapping: "acesfilmic" as const,
-        toneMappingExposure: 1.0,
+        toneMapping: ACESFilmicToneMapping,
+        toneMappingExposure: 1,
+    },
+
+    /**
+     * 像素比策略。孪生大屏 CSS 分辨率已经很高，不宜再跟满 devicePixelRatio。
+     */
+    PIXEL_RATIO: {
+        /** 未传 maxPixelRatio 且非超大屏时的默认上限 */
+        defaultMax: 1.5,
+        /** 业务可配的硬上限 */
+        hardMax: 2,
+        /** CSS 宽度 ≥ 该值时，自动上限降为 largeScreenMax */
+        largeScreenWidth: 2560,
+        largeScreenMax: 1,
+        /** CSS 宽度 ≥ 该值且未到超大屏时，自动上限 */
+        midScreenWidth: 1920,
+        midScreenMax: 1.25,
+        /** 单帧渲染像素预算，超出则继续下调 pixelRatio */
+        maxRenderPixels: 8_000_000,
     },
 } as const;
 
@@ -74,6 +92,23 @@ export const SCENE_DEFAULTS = {
         color: 0xf0f0f0,
         near: 1,
         far: 1000,
+    },
+
+    /**
+     * 方向光阴影。
+     * 模型加载后按包围盒摆一次光源和阴影范围。
+     */
+    SHADOW: {
+        /** 孪生大屏默认分辨率。可配 1024–2048。 */
+        mapSize: 1024,
+        mapSizeMin: 1024,
+        mapSizeMax: 2048,
+        /** 大场景采用较强的侧向主光，增强接触阴影的明暗层次。 */
+        directionalIntensity: 2.2,
+        ambientIntensity: 0.3,
+        bias: -0.00005,
+        normalBiasTexels: 1,
+        sunDirection: { x: 1, y: 1.5, z: 1 },
     },
 } as const;
 

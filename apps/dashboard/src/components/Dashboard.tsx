@@ -18,24 +18,28 @@ const SCENES = [
     { id: "park", label: "park", url: "/park.glb" },
 ] as const;
 
+const MODELS = [
+    {
+        id: "bolt-action-rifle",
+        label: "bolt_action_rifle_7_62_4k",
+        url: "/bolt_action_rifle_7_62_4k.gltf/bolt_action_rifle_7_62_4k.gltf",
+    },
+    {
+        id: "ship-pinnace",
+        label: "ship_pinnace_4k",
+        url: "/ship_pinnace_4k.gltf/ship_pinnace_4k.gltf",
+    },
+] as const;
+
 type SceneId = (typeof SCENES)[number]["id"];
+type ModelId = (typeof MODELS)[number]["id"];
+type Selection = SceneId | ModelId;
 
 /** 性能面板还没出现时，按钮贴在左上角。 */
 const SCENE_BAR_TOP_WITHOUT_PANEL = 12;
 
 /** 按钮和性能面板之间的间距。 */
 const SCENE_BAR_GAP_PX = 4;
-
-/**
- * 从地址路径认出要打开的场景。
- *
- * @param pathname - 当前页面路径
- * @returns 场景标识。路径对不上时返回 null
- */
-function sceneIdFromPath(pathname: string): SceneId | null {
-    const id = decodeURIComponent(pathname.replace(/^\/+|\/+$/g, ""));
-    return SCENES.find((scene) => scene.id === id)?.id ?? null;
-}
 
 /**
  * 按钮组放在性能面板下沿再隔开一段空隙。面板不在时回到左上角。
@@ -52,24 +56,39 @@ function sceneBarTopBelowPanel(): number {
 
 const Dashboard: FC = () => {
     const containerRef = useRef<HTMLDivElement>(null);
-    const [sceneId, setSceneId] = useState<SceneId | null>(() =>
-        sceneIdFromPath(window.location.pathname),
-    );
+    const [selection, setSelection] = useState<Selection | null>(() => {
+        const path = decodeURIComponent(
+            window.location.pathname.replace(/^\/+|\/+$/g, ""),
+        );
+        return (
+            SCENES.find((scene) => scene.id === path)?.id ??
+            MODELS.find((model) => model.id === path)?.id ??
+            null
+        );
+    });
     const [progress, setProgress] = useState<number | null>(null);
     const [sceneBarTop, setSceneBarTop] = useState(SCENE_BAR_TOP_WITHOUT_PANEL);
 
     useEffect(() => {
         const onPopState = () => {
-            setSceneId(sceneIdFromPath(window.location.pathname));
+            const path = decodeURIComponent(
+                window.location.pathname.replace(/^\/+|\/+$/g, ""),
+            );
+            setSelection(
+                SCENES.find((scene) => scene.id === path)?.id ??
+                    MODELS.find((model) => model.id === path)?.id ??
+                    null,
+            );
         };
         window.addEventListener("popstate", onPopState);
         return () => window.removeEventListener("popstate", onPopState);
     }, []);
 
     useLayoutEffect(() => {
-        const scene = SCENES.find((item) => item.id === sceneId);
+        const scene = SCENES.find((item) => item.id === selection);
+        const model = MODELS.find((item) => item.id === selection);
         const container = containerRef.current;
-        if (!scene || !container) {
+        if ((!scene && !model) || !container) {
             setSceneBarTop(SCENE_BAR_TOP_WITHOUT_PANEL);
             return;
         }
@@ -78,8 +97,10 @@ const Dashboard: FC = () => {
 
         const app = new Tthree({
             container,
-            showStats: true,
+            enableShadows: true,
+            shadowMapSize: 1024,
             showPerformancePanel: true,
+            showFrustumStats: true,
             onLoadProgress: (loadProgress) => {
                 if (active) setProgress(loadProgress.progress);
             },
@@ -94,36 +115,41 @@ const Dashboard: FC = () => {
         app.init();
         setSceneBarTop(sceneBarTopBelowPanel());
         setProgress(0);
-        void app.loadModel(scene.url);
+        void app.loadModel((scene ?? model)!.url).then((result) => {
+            if (!active || !result) return;
+            if (model) {
+                app.fitCameraToObject(result.model);
+            }
+        });
 
         return () => {
             active = false;
             setProgress(null);
             app.dispose();
         };
-    }, [sceneId]);
+    }, [selection]);
 
-    const openScene = (id: SceneId) => {
-        if (id === sceneId) return;
+    const openSelection = (id: Selection) => {
+        if (id === selection) return;
         window.history.pushState(null, "", `/${id}`);
-        setSceneId(id);
+        setSelection(id);
     };
 
     return (
         <div style={wrapperStyle}>
             <div ref={containerRef} style={containerStyle} />
             <nav style={{ ...sceneBarStyle, top: sceneBarTop }}>
-                {SCENES.map((scene) => (
+                {[...SCENES, ...MODELS].map((scene) => (
                     <button
                         key={scene.id}
                         type="button"
                         style={{
                             ...sceneButtonStyle,
-                            ...(scene.id === sceneId
+                            ...(scene.id === selection
                                 ? sceneButtonActiveStyle
                                 : null),
                         }}
-                        onClick={() => openScene(scene.id)}
+                        onClick={() => openSelection(scene.id)}
                     >
                         {scene.label}
                     </button>

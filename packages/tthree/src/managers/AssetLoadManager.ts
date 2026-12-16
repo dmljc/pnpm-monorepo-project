@@ -4,6 +4,7 @@ import type {
     ModelLoadResult,
     ModelLoadProgress,
 } from "../loaders/ModelLoader";
+import { enableObjectShadows } from "../utils";
 
 /**
  * 资源加载配置
@@ -21,6 +22,8 @@ export interface AssetLoadConfig {
     onLoadError?: (url: string, error: Error) => void;
     /** 加载后按材质合并网格（默认 true） */
     mergeMeshesByMaterial?: boolean;
+    /** 是否为模型开启投射/接收阴影 */
+    enableShadows?: boolean;
 }
 
 /**
@@ -106,6 +109,9 @@ export class AssetLoadManager {
         try {
             const loader = await this.getModelLoader();
             const result = await loader.loadModel(url);
+            if (this.config.enableShadows) {
+                enableObjectShadows(result.model);
+            }
 
             if (autoAddToScene) {
                 const scene = this.getScene();

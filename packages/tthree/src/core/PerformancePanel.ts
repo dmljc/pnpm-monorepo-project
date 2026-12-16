@@ -1,4 +1,5 @@
-import type { WebGLRenderer } from "three";
+import type { PerspectiveCamera, Scene, WebGLRenderer } from "three";
+import { measureFrustum, type FrustumStats } from "../utils/frustumStats";
 
 /** 面板刷新间隔。数字按帧累计，满一秒再写到界面上。 */
 const UPDATE_INTERVAL_MS = 1000;
@@ -32,22 +33,31 @@ export class PerformancePanel {
     /** 画布尺寸数值 */
     private readonly canvasNode: HTMLSpanElement;
 
+    /** 视锥诊断行，仅显式启用时挂载 */
+    private readonly frustumNodes: HTMLSpanElement[] = [];
+
     /** 自上次刷新以来的渲染帧数 */
     private frames = 0;
 
     /** 上次把数字写到界面上的时间 */
     private lastSample = 0;
 
-    constructor() {
+    constructor(showFrustumStats = false) {
         this.root = document.createElement("div");
         this.root.dataset.performancePanel = "true";
         applyPanelStyle(this.root);
         this.fpsNode = this.addRow("帧率");
         this.callsNode = this.addRow("绘制次数");
         this.trianglesNode = this.addRow("三角形");
-        this.modelNode = this.addRow("当前模型大小");
+        this.modelNode = this.addRow("已加载模型资源");
         this.ratioNode = this.addRow("像素比");
         this.canvasNode = this.addRow("画布尺寸");
+        if (showFrustumStats) {
+            this.frustumNodes.push(
+                this.addRow("包围球估算 Mesh 内/外"),
+                this.addRow("包围球估算三角形 内/外"),
+            );
+        }
     }
 
     /**
@@ -64,12 +74,18 @@ export class PerformancePanel {
     }
 
     /**
-     * 记录刚渲染完的一帧。满一秒后更新面板文字。
+     * 按实际绘制次数统计帧率，空闲时也刷新面板。
      *
-     * @param renderer - 刚完成这一帧的渲染器
+     * @param renderer - 当前渲染器
+     * @param rendered - 本轮是否提交了绘制
      */
-    public update(renderer: WebGLRenderer): void {
-        this.frames += 1;
+    public update(
+        renderer: WebGLRenderer,
+        rendered = true,
+        scene?: Scene,
+        camera?: PerspectiveCamera,
+    ): void {
+        if (rendered) this.frames += 1;
         const now = performance.now();
         const elapsed = now - this.lastSample;
         if (elapsed < UPDATE_INTERVAL_MS) return;
@@ -91,6 +107,26 @@ export class PerformancePanel {
         setText(this.trianglesNode, formatWan(renderer.info.render.triangles));
         setText(this.ratioNode, ratio > 0 ? `${ratio.toFixed(2)} 倍` : "—");
         setText(this.canvasNode, `${cssWidth}×${cssHeight} 像素`);
+
+        if (this.frustumNodes.length && scene && camera) {
+            const stats = measureFrustum(scene, camera);
+            this.updateFrustumStats(stats);
+        }
+    }
+
+    /** 更新诊断行。 */
+    private updateFrustumStats(stats: FrustumStats): void {
+        const [meshNode, triangleNode] = this.frustumNodes;
+        if (!meshNode || !triangleNode) return;
+        setText(
+            meshNode,
+            `${formatCount(stats.visibleMeshes)} / ${formatCount(stats.culledMeshes)}（总 ${formatCount(stats.totalMeshes)}）`,
+        );
+        const totalTriangles = stats.visibleTriangles + stats.culledTriangles;
+        setText(
+            triangleNode,
+            `${formatWan(stats.visibleTriangles)} / ${formatWan(stats.culledTriangles)}（总 ${formatWan(totalTriangles)}）`,
+        );
     }
 
     /**
@@ -187,14 +223,11 @@ function formatWan(value: number): string {
 }
 
 /**
- * 字节数换成 MB。不足 10MB 时保留一位小数。
+ * 按十进制 MB（1 MB = 1,000,000 bytes）显示，和 Finder / 文件属性一致。
  *
  * @param bytes - 文件字节数
  * @returns 带单位的大小
  */
 function formatMegabytes(bytes: number): string {
-    const megabytes = bytes / (1024 * 1024);
-    const text =
-        megabytes < 10 ? megabytes.toFixed(1) : String(Math.round(megabytes));
-    return `${text} MB`;
+    return `${(bytes / 1_000_000).toFixed(1)} MB`;
 }

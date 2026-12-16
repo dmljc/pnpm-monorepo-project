@@ -4,6 +4,28 @@
 export interface TthreeConfig {
     /** 挂载的DOM元素 */
     container: HTMLElement;
+    /** 业务动画目标帧率，默认 30；相机交互与 invalidate 不受此限制。 */
+    animationFPS?: number;
+    /**
+     * 页面恢复可见时应用最新业务状态。异步同步完成后自动重绘。
+     * 再次隐藏或停止时 signal 会中止，提交异步结果前请检查 signal.aborted。
+     */
+    onVisibilityResume?: (signal: AbortSignal) => void | Promise<void>;
+    /**
+     * 是否启用实时阴影（默认 false）。
+     * 智慧孪生大屏建议按需开启，并配合静态阴影冻结与 updateShadows。
+     */
+    enableShadows?: boolean;
+    /**
+     * 阴影贴图边长，默认 1024，可配 1024–2048。
+     * 近景精细展示可用 2048；常规大屏用 1024。
+     */
+    shadowMapSize?: number;
+    /**
+     * 渲染像素比上限。不传时按容器宽度自动选择：
+     * 小于 1920 → 1.5；1920–2560 → 1.25；不小于 2560 → 1。硬上限 2。
+     */
+    maxPixelRatio?: number;
     /** 是否启用抗锯齿 */
     antialias?: boolean;
     /** 是否启用控制器 */
@@ -32,6 +54,8 @@ export interface TthreeConfig {
     showStats?: boolean;
     /** 是否显示性能面板（默认 false） */
     showPerformancePanel?: boolean;
+    /** 在性能面板中每秒统计视锥内外 Mesh 与估算三角形（诊断开销较高，默认 false） */
+    showFrustumStats?: boolean;
     /**
      * 加载后按材质合并网格（默认 true）。
      * 透明网格保持独立。模型带蒙皮或动画时跳过。

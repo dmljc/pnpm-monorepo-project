@@ -2,11 +2,12 @@ import {
     WebGLRenderer,
     Scene,
     PerspectiveCamera,
-    NoToneMapping,
+    PCFShadowMap,
     SRGBColorSpace,
     Timer,
 } from "three";
 import { RENDERER_DEFAULTS } from "../config/constants";
+import { resolvePixelRatio } from "../utils/pixelRatio";
 
 /**
  * 渲染引擎配置选项
@@ -16,6 +17,10 @@ export interface RenderEngineConfig {
     container: HTMLElement;
     /** 是否启用抗锯齿 */
     antialias?: boolean;
+    /** 是否启用实时阴影 */
+    enableShadows?: boolean;
+    /** 渲染像素比上限 */
+    maxPixelRatio?: number;
 }
 
 /**
@@ -57,6 +62,9 @@ export class RenderEngine {
     /** 挂载容器 */
     private container: HTMLElement;
 
+    /** 业务配置的像素比上限；未配置时由大屏策略自动决定 */
+    private maxPixelRatio: number | undefined;
+
     /**
      * 创建 RenderEngine 实例
      *
@@ -64,6 +72,7 @@ export class RenderEngine {
      */
     constructor(config: RenderEngineConfig) {
         this.container = config.container;
+        this.maxPixelRatio = config.maxPixelRatio;
     }
 
     /**
@@ -80,9 +89,19 @@ export class RenderEngine {
                 RENDERER_DEFAULTS.CONTEXT_ATTRIBUTES.antialias,
         });
 
-        // 输出到屏幕用 sRGB。线性空间直接显示会让画面发暗。
+        // 输出色彩空间用标准 sRGB，避免线性颜色直接显示时偏暗。
         renderer.outputColorSpace = SRGBColorSpace;
-        renderer.toneMapping = NoToneMapping;
+        // ACES 把超过 1 的高光压出过渡，避免浅色材质被裁成纯白。
+        renderer.toneMapping = RENDERER_DEFAULTS.OUTPUT.toneMapping;
+        renderer.toneMappingExposure =
+            RENDERER_DEFAULTS.OUTPUT.toneMappingExposure;
+        renderer.shadowMap.enabled = config.enableShadows === true;
+        // r186 起软阴影并进 PCFShadowMap，旧的 PCFSoftShadowMap 会在控制台报警。
+        renderer.shadowMap.type = PCFShadowMap;
+
+        if (config.maxPixelRatio !== undefined) {
+            this.maxPixelRatio = config.maxPixelRatio;
+        }
 
         this.container.appendChild(renderer.domElement);
 
@@ -99,8 +118,18 @@ export class RenderEngine {
     public setSize(width: number, height: number): void {
         if (!this.renderer) return;
 
+        const ratio = resolvePixelRatio(width, height, this.maxPixelRatio);
+        this.renderer.setPixelRatio(ratio);
         this.renderer.setSize(width, height);
-        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    }
+
+    /**
+     * 更新像素比上限。随后请再调用 setSize 使之生效。
+     *
+     * @param maxPixelRatio - 新的上限；传 undefined 恢复自动策略
+     */
+    public setMaxPixelRatio(maxPixelRatio?: number): void {
+        this.maxPixelRatio = maxPixelRatio;
     }
 
     /**
