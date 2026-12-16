@@ -98,12 +98,10 @@ const Dashboard: FC = () => {
         const app = new Tthree({
             container,
             enableShadows: true,
-            shadowMapSize: 1024,
-            showLightHelper: true,
-            showShadowHelper: true,
-            showCameraHelper: true,
+            // showLightHelper: true,
+            // showShadowHelper: true,
+            // showCameraHelper: true,
             showPerformancePanel: true,
-            showFrustumStats: true,
             onLoadProgress: (loadProgress) => {
                 if (active) setProgress(loadProgress.progress);
             },

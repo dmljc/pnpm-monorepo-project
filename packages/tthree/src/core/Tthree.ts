@@ -203,9 +203,7 @@ export class Tthree {
         }
 
         if (config.showPerformancePanel && this.renderer) {
-            this.performancePanel = new PerformancePanel(
-                config.showFrustumStats,
-            );
+            this.performancePanel = new PerformancePanel();
             this.performancePanel.mount();
             this.animationManager.setPerformancePanel(this.performancePanel);
         }

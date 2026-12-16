@@ -58,10 +58,11 @@ export interface TthreeConfig {
     onLoadError?: (url: string, error: Error) => void;
     /** 是否启用 Stats 性能监测（默认 false） */
     showStats?: boolean;
-    /** 是否显示性能面板（默认 false） */
+    /**
+     * 是否显示性能面板（默认 false）。
+     * 开启后同时显示包围球视锥剔除率等诊断指标。
+     */
     showPerformancePanel?: boolean;
-    /** 按包围球估算视锥剔除率，三角形按整个 Mesh 归类，仅用于诊断（默认 false） */
-    showFrustumStats?: boolean;
     /**
      * 加载后按材质合并网格（默认 true）。
      * 透明网格保持独立。模型带蒙皮或动画时跳过。

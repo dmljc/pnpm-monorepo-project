@@ -39,11 +39,11 @@ export class PerformancePanel {
     /** 画布尺寸数值 */
     private readonly canvasNode: HTMLSpanElement;
 
-    /** Mesh 剔除率（仅启用视锥诊断时挂载） */
-    private readonly meshRate?: HTMLSpanElement;
+    /** Mesh 剔除率 */
+    private readonly meshRate: HTMLSpanElement;
 
-    /** 三角形剔除率（仅启用视锥诊断时挂载） */
-    private readonly triangleRate?: HTMLSpanElement;
+    /** 三角形剔除率 */
+    private readonly triangleRate: HTMLSpanElement;
 
     /** 自上次刷新以来的渲染帧数 */
     private frames = 0;
@@ -82,9 +82,8 @@ export class PerformancePanel {
     /**
      * 创建性能面板
      *
-     * @param showFrustumStats - 是否显示视锥剔除诊断行
      */
-    constructor(showFrustumStats = false) {
+    constructor() {
         this.root = document.createElement("div");
         this.root.dataset.performancePanel = "true";
         applyPanelStyle(this.root);
@@ -96,10 +95,8 @@ export class PerformancePanel {
         this.modelNode = this.addRow("场景文件大小");
         this.ratioNode = this.addRow("像素比");
         this.canvasNode = this.addRow("画布尺寸");
-        if (showFrustumStats) {
-            this.meshRate = this.addRow("Mesh 剔除率");
-            this.triangleRate = this.addRow("三角形剔除率");
-        }
+        this.meshRate = this.addRow("Mesh 剔除率");
+        this.triangleRate = this.addRow("三角形剔除率");
     }
 
     /**
@@ -167,7 +164,7 @@ export class PerformancePanel {
 
         if (!drew || !scene) return;
         this.updateResources(scene);
-        if (this.meshRate && this.triangleRate && camera) {
+        if (camera) {
             const stats = measureFrustum(scene, camera);
             const total = stats.visibleTriangles + stats.culledTriangles;
             setText(
