@@ -3,10 +3,13 @@ import {
     Color,
     AmbientLight,
     DirectionalLight,
+    DirectionalLightHelper,
+    CameraHelper,
     GridHelper,
     AxesHelper,
     Mesh,
     Box3,
+    Sphere,
     type Object3D,
 } from "three";
 import {
@@ -33,6 +36,10 @@ export interface SceneManagerConfig {
     enableShadows?: boolean;
     /** 阴影贴图边长，1024–2048 */
     shadowMapSize?: number;
+    /** 是否显示方向光 Helper */
+    showLightHelper?: boolean;
+    /** 是否显示阴影相机 Helper */
+    showShadowHelper?: boolean;
 }
 
 /**
@@ -79,6 +86,18 @@ export class SceneManager {
     /** 阴影贴图边长 */
     private readonly shadowMapSize: number;
 
+    /** 是否显示方向光 Helper */
+    private readonly showLightHelper: boolean;
+
+    /** 是否显示阴影相机 Helper */
+    private readonly showShadowHelper: boolean;
+
+    /** 方向光 Helper */
+    private lightHelper: DirectionalLightHelper | undefined;
+
+    /** 阴影相机 Helper */
+    private shadowCameraHelper: CameraHelper | undefined;
+
     /**
      * 创建场景管理器实例
      *
@@ -88,6 +107,8 @@ export class SceneManager {
         this.config = config;
         this.enableShadows = config.enableShadows === true;
         this.shadowMapSize = clampShadowMapSize(config.shadowMapSize);
+        this.showLightHelper = config.showLightHelper === true;
+        this.showShadowHelper = config.showShadowHelper === true;
     }
 
     /**
@@ -148,6 +169,8 @@ export class SceneManager {
         scene.add(directionalLight);
         scene.add(directionalLight.target);
         this.directionalLight = directionalLight;
+        this.scene = scene;
+        this.refreshLightHelpers();
 
         // 添加网格和坐标轴（根据配置）
         if (this.config.showGrid) {
@@ -158,8 +181,57 @@ export class SceneManager {
             scene.add(this.createAxes());
         }
 
-        this.scene = scene;
         return scene;
+    }
+
+    /**
+     * 按当前包围盒重建灯光相关 Helper
+     */
+    private refreshLightHelpers(): void {
+        if (!this.scene || !this.directionalLight) return;
+
+        if (this.lightHelper) {
+            this.scene.remove(this.lightHelper);
+            this.lightHelper.dispose();
+            this.lightHelper = undefined;
+        }
+        if (this.shadowCameraHelper) {
+            this.scene.remove(this.shadowCameraHelper);
+            this.shadowCameraHelper.dispose();
+            this.shadowCameraHelper = undefined;
+        }
+
+        if (this.showLightHelper) {
+            let size = 5;
+            if (this.contentBox && !this.contentBox.isEmpty()) {
+                size = Math.max(
+                    this.contentBox.getBoundingSphere(new Sphere()).radius *
+                        0.035,
+                    1,
+                );
+            }
+            this.lightHelper = new DirectionalLightHelper(
+                this.directionalLight,
+                size,
+                0xff9900,
+            );
+            this.scene.add(this.lightHelper);
+        }
+
+        if (this.showShadowHelper && this.enableShadows) {
+            this.shadowCameraHelper = new CameraHelper(
+                this.directionalLight.shadow.camera,
+            );
+            this.scene.add(this.shadowCameraHelper);
+        }
+    }
+
+    /**
+     * 同步灯光与阴影 Helper（光源位姿变化后调用）
+     */
+    private syncLightHelpers(): void {
+        this.lightHelper?.update();
+        this.shadowCameraHelper?.update();
     }
 
     /**
@@ -198,6 +270,9 @@ export class SceneManager {
         if (this.enableShadows && this.directionalLight) {
             fitDirectionalShadow(this.directionalLight, this.contentBox);
         }
+        // 包围盒变化后按场景尺度重建灯光 Helper，并刷新阴影相机框
+        this.refreshLightHelpers();
+        this.syncLightHelpers();
     }
 
     /**
@@ -241,6 +316,8 @@ export class SceneManager {
             this.scene = undefined;
             this.directionalLight = undefined;
             this.contentBox = undefined;
+            this.lightHelper = undefined;
+            this.shadowCameraHelper = undefined;
         }
     }
 }

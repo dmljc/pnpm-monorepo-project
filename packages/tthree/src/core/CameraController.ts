@@ -1,4 +1,4 @@
-import { PerspectiveCamera } from "three";
+import { CameraHelper, PerspectiveCamera, Scene } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CAMERA_DEFAULTS, CONTROLS_DEFAULTS } from "../config/constants";
 
@@ -12,6 +12,8 @@ export interface CameraControllerConfig {
     camera?: PerspectiveCamera;
     /** 是否启用控制器 */
     controls?: boolean;
+    /** 是否显示主相机 Helper */
+    showCameraHelper?: boolean;
 }
 
 /**
@@ -32,6 +34,12 @@ export class CameraController {
     /** 是否启用控制器 */
     private enableControls: boolean;
 
+    /** 是否显示主相机 Helper */
+    private readonly showCameraHelper: boolean;
+
+    /** 主相机 Helper */
+    private cameraHelper: CameraHelper | undefined;
+
     /**
      * 创建相机控制器实例
      *
@@ -40,6 +48,7 @@ export class CameraController {
     constructor(config: CameraControllerConfig) {
         this.containerSize = config.containerSize;
         this.enableControls = config.controls !== false;
+        this.showCameraHelper = config.showCameraHelper === true;
     }
 
     /**
@@ -101,15 +110,28 @@ export class CameraController {
 
         this.camera.aspect = aspect;
         this.camera.updateProjectionMatrix();
+        this.cameraHelper?.update();
     }
 
     /**
-     * 更新控制器（在渲染循环中调用）
+     * 将主相机 Helper 挂到场景（需在相机创建之后调用）
+     *
+     * @param scene - 场景实例
+     */
+    public mountCameraHelper(scene: Scene): void {
+        if (!this.showCameraHelper || !this.camera || this.cameraHelper) return;
+        this.cameraHelper = new CameraHelper(this.camera);
+        scene.add(this.cameraHelper);
+    }
+
+    /**
+     * 更新控制器与相机 Helper（在渲染循环中调用）
      */
     public update(): void {
         if (this.controls) {
             this.controls.update();
         }
+        this.cameraHelper?.update();
     }
 
     /**
@@ -129,7 +151,11 @@ export class CameraController {
             this.controls.dispose();
             this.controls = undefined;
         }
-
+        if (this.cameraHelper) {
+            this.cameraHelper.removeFromParent();
+            this.cameraHelper.dispose();
+            this.cameraHelper = undefined;
+        }
         this.camera = undefined;
     }
 }

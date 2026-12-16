@@ -38,6 +38,12 @@ export interface TthreeConfig {
     showGrid?: boolean;
     /** 是否显示坐标轴 */
     showAxes?: boolean;
+    /** 是否显示方向光 Helper（默认 false） */
+    showLightHelper?: boolean;
+    /** 是否显示阴影相机 Helper（默认 false，需同时 enableShadows） */
+    showShadowHelper?: boolean;
+    /** 是否显示主相机 Helper（默认 false） */
+    showCameraHelper?: boolean;
     /** 是否启用 Draco 压缩（默认 false） */
     enableDraco?: boolean;
     /** Draco 解码器路径 */

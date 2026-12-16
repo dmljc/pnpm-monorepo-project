@@ -99,6 +99,9 @@ const Dashboard: FC = () => {
             container,
             enableShadows: true,
             shadowMapSize: 1024,
+            showLightHelper: true,
+            showShadowHelper: true,
+            showCameraHelper: true,
             showPerformancePanel: true,
             showFrustumStats: true,
             onLoadProgress: (loadProgress) => {

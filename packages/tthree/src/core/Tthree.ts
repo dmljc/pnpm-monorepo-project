@@ -90,6 +90,8 @@ export class Tthree {
             showAxes: config.showAxes,
             enableShadows: config.enableShadows,
             shadowMapSize: config.shadowMapSize,
+            showLightHelper: config.showLightHelper,
+            showShadowHelper: config.showShadowHelper,
         });
 
         // 初始化相机控制器
@@ -98,6 +100,7 @@ export class Tthree {
             containerSize,
             camera: config.camera,
             controls: config.controls,
+            showCameraHelper: config.showCameraHelper,
         });
 
         // 初始化渲染引擎
@@ -175,6 +178,10 @@ export class Tthree {
         // 初始化控制器
         if (this.cameraController.getEnableControls() && this.renderer) {
             this.cameraController.createControls(this.renderer.domElement);
+        }
+
+        if (this.scene) {
+            this.cameraController.mountCameraHelper(this.scene);
         }
 
         // 启用尺寸自适应

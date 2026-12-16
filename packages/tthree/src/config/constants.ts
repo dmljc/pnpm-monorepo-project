@@ -51,7 +51,7 @@ export const CAMERA_DEFAULTS = {
     PERSPECTIVE: {
         fov: 75,
         // near 默认 0.1，创建时省略。
-        far: 1000,
+        far: 5000,
     },
 
     /** 默认相机位置（俯视角度） */

@@ -81,19 +81,21 @@ export function fitDirectionalShadow(light: DirectionalLight, box: Box3): void {
         SCENE_DEFAULTS.SHADOW.sunDirection.z,
     ).normalize();
 
-    // 距离取半径的两倍，光源落在包围球外面，楼体才在阴影相机前面。
-    const lightDistance = radius * 2;
+    // 光源略超出包围球即可，过远会让灯光/阴影 Helper 看起来离模型很远。
+    const lightDistance = radius * 1.2;
     light.position.copy(center).addScaledVector(sun, lightDistance);
     light.target.position.copy(center);
 
     const shadowCamera = light.shadow.camera as OrthographicCamera;
-    shadowCamera.left = -radius;
-    shadowCamera.right = radius;
-    shadowCamera.top = radius;
-    shadowCamera.bottom = -radius;
-    // 近远平面留出一截，避免包围球正好卡在裁剪面上。
-    shadowCamera.near = Math.max(lightDistance - radius * 1.2, 0.5);
-    shadowCamera.far = lightDistance + radius * 1.2;
+    // 正交范围略大于半径，保证盖住模型，又不过分撑大 Helper。
+    const extent = radius * 1.05;
+    shadowCamera.left = -extent;
+    shadowCamera.right = extent;
+    shadowCamera.top = extent;
+    shadowCamera.bottom = -extent;
+    // 近远平面贴着包围球前后，避免 Helper 拉得很长。
+    shadowCamera.near = Math.max(lightDistance - radius * 1.05, 0.5);
+    shadowCamera.far = lightDistance + radius * 1.05;
     shadowCamera.updateProjectionMatrix();
 
     const mapSize = Math.max(light.shadow.mapSize.x, 1);
