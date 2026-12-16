@@ -1,5 +1,7 @@
+import { Mesh, type Object3D } from "three";
+import type { ModelResource, ModelLoadResult } from "../loaders/ModelLoader";
 import type { PerspectiveCamera, Scene, WebGLRenderer } from "three";
-import { measureFrustum, type FrustumStats } from "../utils/frustumStats";
+import { estimateTriangles, measureFrustum } from "../utils/frustumStats";
 
 /** 面板刷新间隔。数字按帧累计，满一秒再写到界面上。 */
 const UPDATE_INTERVAL_MS = 1000;
@@ -18,6 +20,9 @@ export class PerformancePanel {
     /** 帧率数值 */
     private readonly fpsNode: HTMLSpanElement;
 
+    /** 运行状态数值 */
+    private readonly stateNode: HTMLSpanElement;
+
     /** 绘制次数数值 */
     private readonly callsNode: HTMLSpanElement;
 
@@ -34,10 +39,22 @@ export class PerformancePanel {
     private readonly canvasNode: HTMLSpanElement;
 
     /** 视锥诊断行，仅显式启用时挂载 */
-    private readonly frustumNodes: HTMLSpanElement[] = [];
+    private readonly meshRate?: HTMLSpanElement;
+    private readonly triangleRate?: HTMLSpanElement;
 
     /** 自上次刷新以来的渲染帧数 */
     private frames = 0;
+    private cameraChanged = false;
+    private animated = false;
+    private readonly files = new WeakMap<Object3D, readonly ModelResource[]>();
+    private readonly sceneTriangles: HTMLSpanElement;
+
+    public noteCameraChange(): void {
+        this.cameraChanged = true;
+    }
+    public trackModel(result: ModelLoadResult): void {
+        if (result.resources) this.files.set(result.model, result.resources);
+    }
 
     /** 上次把数字写到界面上的时间 */
     private lastSample = 0;
@@ -47,16 +64,16 @@ export class PerformancePanel {
         this.root.dataset.performancePanel = "true";
         applyPanelStyle(this.root);
         this.fpsNode = this.addRow("帧率");
+        this.stateNode = this.addRow("状态");
         this.callsNode = this.addRow("绘制次数");
-        this.trianglesNode = this.addRow("三角形");
-        this.modelNode = this.addRow("已加载模型资源");
+        this.sceneTriangles = this.addRow("场景三角形");
+        this.trianglesNode = this.addRow("渲染三角形");
+        this.modelNode = this.addRow("场景文件大小");
         this.ratioNode = this.addRow("像素比");
         this.canvasNode = this.addRow("画布尺寸");
         if (showFrustumStats) {
-            this.frustumNodes.push(
-                this.addRow("包围球估算 Mesh 内/外"),
-                this.addRow("包围球估算三角形 内/外"),
-            );
+            this.meshRate = this.addRow("Mesh 剔除率");
+            this.triangleRate = this.addRow("三角形剔除率");
         }
     }
 
@@ -84,12 +101,23 @@ export class PerformancePanel {
         rendered = true,
         scene?: Scene,
         camera?: PerspectiveCamera,
+        animating = false,
     ): void {
         if (rendered) this.frames += 1;
+        this.animated ||= animating;
         const now = performance.now();
         const elapsed = now - this.lastSample;
         if (elapsed < UPDATE_INTERVAL_MS) return;
 
+        const drew = this.frames > 0;
+        const state = !drew
+            ? "静止"
+            : this.cameraChanged
+              ? "相机交互"
+              : this.animated
+                ? "动画"
+                : "按需更新";
+        this.cameraChanged = this.animated = false;
         const fps = Math.round((this.frames * 1000) / elapsed);
         this.frames = 0;
         this.lastSample = now;
@@ -99,7 +127,8 @@ export class PerformancePanel {
         const cssHeight = canvas.clientHeight;
         const ratio = cssWidth > 0 ? canvas.width / cssWidth : 0;
 
-        setText(this.fpsNode, `${fps} 帧/秒`);
+        setText(this.fpsNode, `${fps} FPS`);
+        setText(this.stateNode, state);
         setText(
             this.callsNode,
             `${formatCount(renderer.info.render.calls)} 次/帧`,
@@ -108,34 +137,47 @@ export class PerformancePanel {
         setText(this.ratioNode, ratio > 0 ? `${ratio.toFixed(2)} 倍` : "—");
         setText(this.canvasNode, `${cssWidth}×${cssHeight} 像素`);
 
-        if (this.frustumNodes.length && scene && camera) {
+        if (!drew || !scene) return;
+        this.updateResources(scene);
+        if (this.meshRate && this.triangleRate && camera) {
             const stats = measureFrustum(scene, camera);
-            this.updateFrustumStats(stats);
+            const total = stats.visibleTriangles + stats.culledTriangles;
+            setText(
+                this.meshRate,
+                percent(stats.culledMeshes, stats.totalMeshes),
+            );
+            setText(this.triangleRate, percent(stats.culledTriangles, total));
         }
     }
 
-    /** 更新诊断行。 */
-    private updateFrustumStats(stats: FrustumStats): void {
-        const [meshNode, triangleNode] = this.frustumNodes;
-        if (!meshNode || !triangleNode) return;
+    private updateResources(scene: Scene): void {
+        const files = new Map<string, ModelResource>();
+        // 场景总量包含隐藏和视锥外的网格，不随观察角度变化。
+        let triangles = 0;
+        scene.traverse((object) => {
+            const resources = this.files.get(object);
+            if (resources)
+                for (const file of resources) {
+                    if (!files.get(file.url)?.bytes) files.set(file.url, file);
+                }
+            if (!(object instanceof Mesh)) return;
+            triangles += estimateTriangles(object);
+        });
+        setText(this.sceneTriangles, formatWan(triangles));
+        let total = 0;
+        let missing = false;
+        for (const file of files.values()) {
+            total += file.bytes;
+            if (!file.bytes) missing = true;
+        }
         setText(
-            meshNode,
-            `${formatCount(stats.visibleMeshes)} / ${formatCount(stats.culledMeshes)}（总 ${formatCount(stats.totalMeshes)}）`,
+            this.modelNode,
+            total
+                ? formatMegabytes(total) + (missing ? "（部分）" : "")
+                : missing
+                  ? "未知"
+                  : "—",
         );
-        const totalTriangles = stats.visibleTriangles + stats.culledTriangles;
-        setText(
-            triangleNode,
-            `${formatWan(stats.visibleTriangles)} / ${formatWan(stats.culledTriangles)}（总 ${formatWan(totalTriangles)}）`,
-        );
-    }
-
-    /**
-     * 写入当前场景里模型文件的大小。
-     *
-     * @param bytes - 已加入场景的模型文件字节数
-     */
-    public setModelBytes(bytes: number): void {
-        setText(this.modelNode, bytes > 0 ? formatMegabytes(bytes) : "—");
     }
 
     /**
@@ -159,6 +201,9 @@ export class PerformancePanel {
         const valueNode = document.createElement("span");
         valueNode.textContent = "—";
         valueNode.style.textAlign = "right";
+        valueNode.style.whiteSpace = "nowrap";
+        valueNode.style.overflow = "hidden";
+        valueNode.style.textOverflow = "ellipsis";
 
         this.root.append(labelNode, valueNode);
         return valueNode;
@@ -177,10 +222,11 @@ function applyPanelStyle(panel: HTMLDivElement): void {
     style.left = "0";
     style.zIndex = "3";
     style.display = "grid";
-    style.gridTemplateColumns = "auto auto";
-    style.columnGap = "16px";
+    style.gridTemplateColumns = "100px 1fr";
+    style.columnGap = "12px";
     style.rowGap = "4px";
-    style.minWidth = "196px";
+    style.boxSizing = "border-box";
+    style.width = "236px";
     style.padding = "10px 12px";
     style.background = "rgba(0, 0, 0, 0.72)";
     style.color = "#f4f4f5";
@@ -219,7 +265,9 @@ function formatCount(value: number): string {
  * @returns 以万为单位的整数
  */
 function formatWan(value: number): string {
-    return `${Math.round(value / 10000)} 万`;
+    return value < 10000
+        ? formatCount(value)
+        : `${(value / 10000).toFixed(2)} 万`;
 }
 
 /**
@@ -229,5 +277,11 @@ function formatWan(value: number): string {
  * @returns 带单位的大小
  */
 function formatMegabytes(bytes: number): string {
+    if (bytes < 1000) return `${bytes} B`;
+    if (bytes < 100000) return `${(bytes / 1000).toFixed(1)} KB`;
     return `${(bytes / 1_000_000).toFixed(1)} MB`;
+}
+
+function percent(outside: number, total: number): string {
+    return total ? `${((outside / total) * 100).toFixed(1)}%` : "—";
 }

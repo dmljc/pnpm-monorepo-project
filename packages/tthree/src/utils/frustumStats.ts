@@ -2,9 +2,9 @@ import {
     Frustum,
     Matrix4,
     Mesh,
+    InstancedMesh,
     PerspectiveCamera,
     Scene,
-    Sphere,
 } from "three";
 
 export interface FrustumStats {
@@ -17,17 +17,16 @@ export interface FrustumStats {
 
 const projectionView = new Matrix4();
 const frustum = new Frustum();
-const worldSphere = new Sphere();
 
 /**
- * 包围球视锥估算结果。三角形按整 Mesh 归类，不是逐三角形裁剪结果。
+ * 按包围球估算视锥剔除结果，贴近 Three.js 对普通 Mesh 的默认裁剪方式。
+ * 三角形按整 Mesh 归类，不是逐三角形裁剪结果。
  */
 export function measureFrustum(
     scene: Scene,
     camera: PerspectiveCamera,
 ): FrustumStats {
-    camera.updateMatrixWorld();
-    scene.updateMatrixWorld(true);
+    // 仅在绘制后采样，复用渲染器已更新的世界矩阵。
     projectionView.multiplyMatrices(
         camera.projectionMatrix,
         camera.matrixWorldInverse,
@@ -44,14 +43,10 @@ export function measureFrustum(
 
     scene.traverseVisible((object) => {
         if (!(object instanceof Mesh) || !object.geometry) return;
+        if (!object.layers.test(camera.layers)) return;
         stats.totalMeshes++;
-        const geometry = object.geometry;
-        if (!geometry.boundingSphere) geometry.computeBoundingSphere();
-        const sphere = geometry.boundingSphere;
-        if (!sphere) return;
-
-        worldSphere.copy(sphere).applyMatrix4(object.matrixWorld);
-        const inFrustum = frustum.intersectsSphere(worldSphere);
+        const inFrustum =
+            !object.frustumCulled || frustum.intersectsObject(object);
         const triangles = estimateTriangles(object);
         if (inFrustum) {
             stats.visibleMeshes++;
@@ -65,7 +60,7 @@ export function measureFrustum(
     return stats;
 }
 
-function estimateTriangles(mesh: Mesh): number {
+export function estimateTriangles(mesh: Mesh): number {
     const geometry = mesh.geometry;
     const position = geometry.getAttribute("position");
     if (!position) return 0;
@@ -77,5 +72,7 @@ function estimateTriangles(mesh: Mesh): number {
             ? available - start
             : geometry.drawRange.count;
     const count = Math.max(0, Math.min(requested, available - start));
-    return Math.floor(count / 3);
+    return (
+        Math.floor(count / 3) * (mesh instanceof InstancedMesh ? mesh.count : 1)
+    );
 }

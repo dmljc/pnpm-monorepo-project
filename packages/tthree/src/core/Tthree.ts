@@ -65,9 +65,6 @@ export class Tthree {
     /** 性能面板实例 */
     private performancePanel: PerformancePanel | undefined;
 
-    /** 已加入场景的模型文件字节数 */
-    private sceneModelBytes = 0;
-
     /** 挂载容器 */
     private container: HTMLElement;
 
@@ -416,8 +413,8 @@ export class Tthree {
 
         const manager = this.getAssetLoadManager();
         const result = await manager.loadModel(url, autoAddToScene);
-        this.rememberModelBytes(result, autoAddToScene);
         if (result && autoAddToScene) {
+            this.performancePanel?.trackModel(result);
             this.sceneManager.noteShadowContent(result.model);
             this.invalidate();
         }
@@ -461,8 +458,8 @@ export class Tthree {
         const manager = this.getAssetLoadManager();
         const results = await manager.loadModels(urls, autoAddToScene);
         for (const result of results) {
-            this.rememberModelBytes(result, autoAddToScene);
             if (autoAddToScene) {
+                this.performancePanel?.trackModel(result);
                 this.sceneManager.noteShadowContent(result.model);
             }
         }
@@ -470,21 +467,6 @@ export class Tthree {
             this.invalidate();
         }
         return results;
-    }
-
-    /**
-     * 把加入场景的模型文件大小累加到性能面板。
-     *
-     * @param result - 加载结果。失败时为空
-     * @param addedToScene - 这次加载是否放进了场景
-     */
-    private rememberModelBytes(
-        result: ModelLoadResult | null,
-        addedToScene: boolean,
-    ): void {
-        if (!addedToScene || !result?.bytes) return;
-        this.sceneModelBytes += result.bytes;
-        this.performancePanel?.setModelBytes(this.sceneModelBytes);
     }
 
     /**

@@ -52,7 +52,7 @@ export interface TthreeConfig {
     showStats?: boolean;
     /** 是否显示性能面板（默认 false） */
     showPerformancePanel?: boolean;
-    /** 在性能面板中每秒统计视锥内外 Mesh 与估算三角形（诊断开销较高，默认 false） */
+    /** 按包围球估算视锥剔除率，三角形按整个 Mesh 归类，仅用于诊断（默认 false） */
     showFrustumStats?: boolean;
     /**
      * 加载后按材质合并网格（默认 true）。

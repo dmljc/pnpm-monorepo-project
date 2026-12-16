@@ -1,4 +1,4 @@
-import { ACESFilmicToneMapping, SRGBColorSpace } from "three";
+import { ACESFilmicToneMapping } from "three";
 
 /**
  * Three.js 基础封装常量定义
@@ -18,11 +18,9 @@ export const RENDERER_DEFAULTS = {
         powerPreference: "high-performance",
     } as WebGLContextAttributes,
 
-    /** 渲染器输出配置 */
+    /** 渲染器输出配置（默认 sRGB / exposure=1 不重复设置） */
     OUTPUT: {
-        colorSpace: SRGBColorSpace,
         toneMapping: ACESFilmicToneMapping,
-        toneMappingExposure: 1,
     },
 
     /**

@@ -145,6 +145,9 @@ export class SceneManager {
             this.shadowMapSize,
         );
         directionalLight.shadow.bias = SCENE_DEFAULTS.SHADOW.bias;
+        // 轻微软化投影边缘，保留阴影中的材质细节。
+        directionalLight.shadow.radius = 1.5;
+        directionalLight.shadow.intensity = 0.88;
         directionalLight.shadow.autoUpdate = false;
         scene.add(directionalLight);
         scene.add(directionalLight.target);

@@ -35,6 +35,11 @@ export class AnimationManager {
     private readonly onVisibilityResume?: TthreeConfig["onVisibilityResume"];
     private stopWatchingVisibility?: () => void;
 
+    private readonly onCameraChange = (): void => {
+        this.performancePanel?.noteCameraChange();
+        this.invalidate();
+    };
+
     /** 合并本轮绘制前的所有更新，包括控制器阻尼和异步模型加载。 */
     public readonly invalidate = (): void => {
         this.dirty = true;
@@ -135,7 +140,7 @@ export class AnimationManager {
         this.invalidate();
         this.cameraController.controls?.addEventListener(
             "change",
-            this.invalidate,
+            this.onCameraChange,
         );
         scene.addEventListener("childadded", this.invalidate);
         scene.addEventListener("childremoved", this.invalidate);
@@ -168,8 +173,10 @@ export class AnimationManager {
         this.cameraController.update();
 
         // 只有显式返回 false 才表示本次更新无需绘制。
+        let animating = false;
         for (const updater of this.frameUpdaters) {
             if (updater(this.deltaTime, this.elapsedTime) !== false) {
+                animating = true;
                 this.invalidate();
             }
         }
@@ -182,7 +189,13 @@ export class AnimationManager {
         }
         const renderer = this.renderEngine.renderer;
         if (renderer) {
-            this.performancePanel?.update(renderer, rendered, scene, camera);
+            this.performancePanel?.update(
+                renderer,
+                rendered,
+                scene,
+                camera,
+                animating,
+            );
         }
     }
 
@@ -230,7 +243,7 @@ export class AnimationManager {
         this.stopWatchingVisibility = undefined;
         this.cameraController.controls?.removeEventListener(
             "change",
-            this.invalidate,
+            this.onCameraChange,
         );
         const scene = this.getScene();
         scene?.removeEventListener("childadded", this.invalidate);

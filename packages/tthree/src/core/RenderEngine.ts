@@ -1,11 +1,4 @@
-import {
-    WebGLRenderer,
-    Scene,
-    PerspectiveCamera,
-    PCFShadowMap,
-    SRGBColorSpace,
-    Timer,
-} from "three";
+import { WebGLRenderer, Scene, PerspectiveCamera, Timer } from "three";
 import { RENDERER_DEFAULTS } from "../config/constants";
 import { resolvePixelRatio } from "../utils/pixelRatio";
 
@@ -84,20 +77,16 @@ export class RenderEngine {
     public createRenderer(config: RenderEngineConfig): WebGLRenderer {
         const renderer = new WebGLRenderer({
             ...RENDERER_DEFAULTS.CONTEXT_ATTRIBUTES,
+            logarithmicDepthBuffer: true, // 解决深度冲突问题
+            // 开启抗锯齿
             antialias:
                 config.antialias ??
                 RENDERER_DEFAULTS.CONTEXT_ATTRIBUTES.antialias,
         });
 
-        // 输出色彩空间用标准 sRGB，避免线性颜色直接显示时偏暗。
-        renderer.outputColorSpace = SRGBColorSpace;
-        // ACES 把超过 1 的高光压出过渡，避免浅色材质被裁成纯白。
+        // ACES 改善高光过渡；阴影需显式开启。
         renderer.toneMapping = RENDERER_DEFAULTS.OUTPUT.toneMapping;
-        renderer.toneMappingExposure =
-            RENDERER_DEFAULTS.OUTPUT.toneMappingExposure;
         renderer.shadowMap.enabled = config.enableShadows === true;
-        // r186 起软阴影并进 PCFShadowMap，旧的 PCFSoftShadowMap 会在控制台报警。
-        renderer.shadowMap.type = PCFShadowMap;
 
         if (config.maxPixelRatio !== undefined) {
             this.maxPixelRatio = config.maxPixelRatio;

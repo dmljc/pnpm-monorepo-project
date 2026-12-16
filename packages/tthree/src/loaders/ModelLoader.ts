@@ -95,6 +95,7 @@ export interface ModelLoaderConfig {
  * 模型加载结果
  */
 export interface ModelLoadResult {
+    resources?: readonly ModelResource[];
     /** 加载的模型对象 */
     model: Group | Object3D;
     /** 完整的 GLTF 数据 */
@@ -252,12 +253,12 @@ export class ModelLoader {
             this.gltfLoader.load(
                 url,
                 (gltf: GLTF) => {
-                    const bytes = modelFileBytes(url, reportedBytes, gltf);
+                    const resources = modelResources(url, reportedBytes, gltf);
                     void this.finishLoad(
                         gltf,
                         url,
                         useCache,
-                        bytes,
+                        resources,
                         resolve,
                         reject,
                     );
@@ -282,7 +283,7 @@ export class ModelLoader {
      * @param gltf - 已经解析完成的 glTF
      * @param url - 模型地址
      * @param useCache - 是否写入加载缓存
-     * @param bytes - 模型文件字节数
+     * @param resources - 模型文件清单
      * @param resolve - 加载成功回调
      * @param reject - 加载失败回调
      */
@@ -290,7 +291,7 @@ export class ModelLoader {
         gltf: GLTF,
         url: string,
         useCache: boolean,
-        bytes: number,
+        resources: ModelResource[],
         resolve: (result: ModelLoadResult) => void,
         reject: (error: Error) => void,
     ): Promise<void> {
@@ -319,7 +320,8 @@ export class ModelLoader {
                 model: gltf.scene,
                 gltf,
                 url,
-                bytes,
+                resources,
+                bytes: resources.reduce((sum, file) => sum + file.bytes, 0),
             };
 
             if (useCache) {
@@ -442,65 +444,48 @@ export class ModelLoader {
     }
 }
 
-/**
- * 统计模型主文件及 glTF 明确引用的外部 buffer / texture 资源。
- * 对 GLB 通常只有主文件；对 glTF 则按 JSON 中的 URI 精确匹配，避免把同目录其他模型算进来。
- *
- * @param url - 模型地址
- * @param reportedTotal - 主文件下载进度报告的字节数
- * @param gltf - 已解析完成的模型
- * @returns Resource Timing 可读取资源的总字节数
- */
-function modelFileBytes(
+export interface ModelResource {
+    url: string;
+    kind: "main" | "buffer" | "image";
+    bytes: number;
+}
+
+/** 内嵌资源已经包含在主文件内。外部文件按完整 URL 去重，保留查询参数。 */
+function modelResources(
     url: string,
     reportedTotal: number,
     gltf: GLTF,
-): number {
-    const modelUrl = new URL(url, window.location.href);
-    const resourceUrls = new Set<string>([modelUrl.href]);
+): ModelResource[] {
+    const main = new URL(url, document.baseURI);
+    main.hash = "";
+    const files = new Map<string, ModelResource>();
+    files.set(main.href, {
+        url: main.href,
+        kind: "main",
+        bytes: reportedTotal,
+    });
     const json = gltf.parser.json as {
-        buffers?: Array<{ uri?: string }>;
-        images?: Array<{ uri?: string }>;
+        buffers?: { uri?: string }[];
+        images?: { uri?: string }[];
     };
-
-    for (const resource of [...(json.buffers ?? []), ...(json.images ?? [])]) {
-        if (!resource.uri || resource.uri.startsWith("data:")) continue;
-        try {
-            resourceUrls.add(new URL(resource.uri, modelUrl).href);
-        } catch {
-            // 忽略无效或无法解析的资源 URI。
+    for (const kind of ["buffer", "image"] as const) {
+        const items = kind === "buffer" ? json.buffers : json.images;
+        for (const { uri } of items ?? []) {
+            if (!uri || /^data:/i.test(uri)) continue;
+            if (!URL.canParse(uri, main)) continue;
+            const target = new URL(uri, main);
+            target.hash = "";
+            if (!files.has(target.href))
+                files.set(target.href, { url: target.href, kind, bytes: 0 });
         }
     }
-
-    const entries = performance.getEntriesByType(
+    for (const entry of performance.getEntriesByType(
         "resource",
-    ) as PerformanceResourceTiming[];
-    let total = 0;
-    const counted = new Set<string>();
-
-    for (const resourceUrl of resourceUrls) {
-        const target = new URL(resourceUrl);
-        const entry = [...entries].reverse().find((candidate) => {
-            try {
-                const candidateUrl = new URL(candidate.name);
-                return (
-                    candidateUrl.origin === target.origin &&
-                    candidateUrl.pathname === target.pathname &&
-                    candidateUrl.search === target.search
-                );
-            } catch {
-                return false;
-            }
-        });
-
-        const key = `${target.origin}${target.pathname}${target.search}`;
-        if (!entry || counted.has(key)) continue;
-        counted.add(key);
-
-        // decodedBodySize 表示解压后的资源体积；跨域未授权时可能为 0，此时退回传输体积。
-        total += entry.decodedBodySize || entry.transferSize || 0;
+    ) as PerformanceResourceTiming[]) {
+        const file = files.get(entry.name.split("#")[0]);
+        if (file)
+            file.bytes =
+                entry.decodedBodySize || entry.encodedBodySize || file.bytes;
     }
-
-    // Resource Timing 受缓存与跨域 TAO 限制；至少保留主文件进度回调的大小。
-    return total || reportedTotal || 0;
+    return [...files.values()];
 }
