@@ -2,11 +2,17 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
     plugins: [react()],
     resolve: {
         alias: {
-            "@": path.resolve(__dirname, "./src"),
+            "@": path.resolve(import.meta.dirname, "./src"),
+            ...(command === "serve" && {
+                tthree: path.resolve(
+                    import.meta.dirname,
+                    "../../packages/tthree/src",
+                ),
+            }),
         },
     },
     server: {
@@ -31,4 +37,4 @@ export default defineConfig({
     optimizeDeps: {
         exclude: ["tthree"],
     },
-});
+}));

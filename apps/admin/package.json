@@ -6,7 +6,7 @@
     "license": "UNLICENSED",
     "scripts": {
         "dev": "vite --host 0.0.0.0",
-        "build": "tsc -b && vite build",
+        "build": "pnpm -F tthree run build && tsc -b && vite build",
         "preview": "vite preview"
     },
     "dependencies": {
@@ -25,14 +25,14 @@
         "react-dom": "^19.2.5",
         "react-i18next": "^17.0.4",
         "react-router-dom": "^7.14.1",
-        "three": "^0.184.0",
+        "three": "^0.187.0",
         "tthree": "workspace:^",
         "zustand": "^5.0.12"
     },
     "devDependencies": {
         "@types/react": "^19.2.14",
         "@types/react-dom": "^19.2.3",
-        "@types/three": "^0.184.0",
+        "@types/three": "^0.187.0",
         "@vitejs/plugin-react-swc": "^4.3.0",
         "vite": "^8.0.9"
     }

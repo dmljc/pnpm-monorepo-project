@@ -7,15 +7,18 @@
 ::: code-group
 
 ```bash [pnpm]
-pnpm add tthree
+pnpm add tthree three@^0.187.0
+pnpm add -D @types/three@^0.187.0
 ```
 
 ```bash [npm]
-npm install tthree
+npm install tthree three@^0.187.0
+npm install -D @types/three@^0.187.0
 ```
 
 ```bash [yarn]
-yarn add tthree
+yarn add tthree three@^0.187.0
+yarn add -D @types/three@^0.187.0
 ```
 
 :::

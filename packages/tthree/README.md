@@ -14,7 +14,9 @@
 ## 安装
 
 ```bash
-pnpm add tthree
+pnpm add tthree three@^0.187.0
+# TypeScript 项目同时安装对应的类型声明
+pnpm add -D @types/three@^0.187.0
 ```
 
 ## 入口
@@ -75,6 +77,22 @@ src/
 ├── config/         # 配置常量
 └── utils/          # 工具函数
 ```
+
+## 构建与发布
+
+在仓库根目录执行：
+
+```bash
+pnpm -F tthree build          # 类型检查并重新生成 dist
+pnpm -F tthree dev            # 监听源码并更新 JS 和类型声明
+pnpm -F tthree check:package  # 构建并验证实际 npm 压缩包，不发布
+```
+
+- 使用 tsdown 输出 ES2020 ESM，按模块保留目录结构和动态导入。仅公开 `tthree` 和 `tthree/loaders`，每个入口同时提供 `.js` 和 `.d.ts`，不支持 CommonJS `require`。
+- `three` 及其子路径由消费项目提供，不打入库中。工作区应用统一使用与 `peerDependencies` 匹配的 Three.js 及类型版本。
+- 默认 HDR 单独复制到 `dist/assets/`，保留原有光照效果，不内联到 JavaScript。`environment: { enabled: false }` 可跳过运行时请求，但不会减小安装包。
+- Admin 和 Dashboard 的 Vite 开发服务器直接读取源码，生产构建先生成 `dist`。编辑器读取发布声明，首次开发或修改公开类型时运行 `build`，持续修改可使用 `dev`。
+- `prepack` 自动构建，发布范围为 `dist` 和 npm 默认包含的元数据、README 等文件。发布前运行 `check:package`，检查 publint、ESM 类型解析、压缩包体积、HDR 路径和两个入口在临时消费项目中的导入。检查需要 npm 和 tar。
 
 ## 文档编写与生成规范
 
