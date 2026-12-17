@@ -18,7 +18,7 @@ import {
 import { SCENE_DEFAULTS } from "../config/constants";
 
 /**
- * 把阴影贴图边长限制在孪生大屏常用区间，并落到 1024 / 2048
+ * 选择最接近的可用阴影贴图边长
  *
  * @param size - 业务传入的边长
  * @returns 可用的阴影贴图边长
@@ -30,7 +30,9 @@ export function clampShadowMapSize(size?: number): number {
         mapSizeMax,
         Math.max(mapSizeMin, Math.round(size)),
     );
-    return clamped <= (mapSizeMin + mapSizeMax) / 2 ? mapSizeMin : mapSizeMax;
+    let edge: number = mapSizeMin;
+    while (edge < mapSizeMax && clamped > edge * 1.5) edge *= 2;
+    return edge;
 }
 
 /**
@@ -87,19 +89,27 @@ export function fitDirectionalShadow(light: DirectionalLight, box: Box3): void {
     light.target.position.copy(center);
 
     const shadowCamera = light.shadow.camera as OrthographicCamera;
-    // 正交范围略大于半径，保证盖住模型，又不过分撑大 Helper。
-    const extent = radius * 1.05;
-    shadowCamera.left = -extent;
-    shadowCamera.right = extent;
-    shadowCamera.top = extent;
-    shadowCamera.bottom = -extent;
-    // 近远平面贴着包围球前后，避免 Helper 拉得很长。
-    shadowCamera.near = Math.max(lightDistance - radius * 1.05, 0.5);
-    shadowCamera.far = lightDistance + radius * 1.05;
+    // 将世界包围盒投到光源视角，分别收紧宽、高和深度，避免为天空等空白区域分配贴图。
+    shadowCamera.position.copy(light.position);
+    shadowCamera.lookAt(center);
+    shadowCamera.updateMatrixWorld();
+    const bounds = box.clone().applyMatrix4(shadowCamera.matrixWorldInverse);
+    const size = bounds.getSize(new Vector3());
+    const padding = radius * 0.01;
+    const halfWidth = size.x / 2 + padding;
+    const halfHeight = size.y / 2 + padding;
+    shadowCamera.left = -halfWidth;
+    shadowCamera.right = halfWidth;
+    shadowCamera.top = halfHeight;
+    shadowCamera.bottom = -halfHeight;
+    shadowCamera.near = Math.max(-bounds.max.z - padding, 0.001);
+    shadowCamera.far = -bounds.min.z + padding;
     shadowCamera.updateProjectionMatrix();
 
-    const mapSize = Math.max(light.shadow.mapSize.x, 1);
-    const texel = (radius * 2) / mapSize;
+    const texel = Math.max(
+        (2 * halfWidth) / light.shadow.mapSize.x,
+        (2 * halfHeight) / light.shadow.mapSize.y,
+    );
     light.shadow.normalBias = texel * SCENE_DEFAULTS.SHADOW.normalBiasTexels;
 
     // 静态大场景只在内容变化时重算阴影贴图，避免每帧全场景深度绘制。

@@ -1,4 +1,11 @@
-import { Box3, Mesh, Vector3, type Object3D } from "three";
+import {
+    Box3,
+    EquirectangularReflectionMapping,
+    Mesh,
+    Vector3,
+    type Object3D,
+} from "three";
+import { SCENE_DEFAULTS, type PixelRatio } from "../config/constants";
 import type Stats from "three/addons/libs/stats.module.js";
 import { RenderEngine } from "./RenderEngine";
 import { SceneManager } from "./SceneManager";
@@ -106,7 +113,7 @@ export class Tthree {
         // 初始化渲染引擎
         this.renderEngine = new RenderEngine({
             container: config.container,
-            maxPixelRatio: config.maxPixelRatio,
+            pixelRatio: config.pixelRatio,
         });
     }
 
@@ -161,7 +168,6 @@ export class Tthree {
                 container: config.container,
                 antialias: config.antialias,
                 enableShadows: config.enableShadows,
-                maxPixelRatio: config.maxPixelRatio,
             });
         } else {
             this.renderEngine.renderer = config.renderer;
@@ -209,11 +215,48 @@ export class Tthree {
         }
 
         this.lifecycleManager.setInitialized(true);
+        void this.loadEnvironment(config);
 
         // 启动渲染循环
         this.animate();
 
         return this;
+    }
+
+    /** 异步加载 HDR；Three.js 对等距柱状环境贴图自动执行 PMREM 预过滤。 */
+    private async loadEnvironment(config: TthreeConfig): Promise<void> {
+        const scene = this.scene;
+        if (!scene || config.environment === false) return;
+        const defaults = SCENE_DEFAULTS.ENVIRONMENT;
+        const url = config.environment ?? defaults.url;
+        try {
+            const { HDRLoader } =
+                await import("three/addons/loaders/HDRLoader.js");
+            if (scene !== this.scene) return;
+            const texture = await new HDRLoader().loadAsync(url);
+            if (scene !== this.scene) {
+                texture.dispose();
+                return;
+            }
+            texture.mapping = EquirectangularReflectionMapping;
+            scene.environment = texture;
+            scene.environmentIntensity =
+                config.environmentIntensity ?? defaults.intensity;
+            if (url === defaults.url && scene.environmentIntensity > 0) {
+                this.sceneManager.applySkyLighting();
+            }
+            if (config.environmentBackground) scene.background = texture;
+            this.addDisposer(() => texture.dispose());
+            this.invalidate();
+        } catch (error) {
+            if (scene === this.scene) {
+                console.warn(
+                    "[Tthree] HDR 加载失败，保留原有灯光：",
+                    url,
+                    error,
+                );
+            }
+        }
     }
 
     /**
@@ -477,6 +520,12 @@ export class Tthree {
             throw new Error("动画管理器未初始化");
         }
         this.animationManager.start();
+    }
+
+    /** 设置固定渲染像素比并请求重绘，无需重建场景。 */
+    public setPixelRatio(pixelRatio: PixelRatio): this {
+        this.renderEngine.setPixelRatio(pixelRatio);
+        return this.invalidate();
     }
 
     /** 直接修改模型、轨迹或告警材质后请求重绘。同一帧内多次调用只绘制一次。 */

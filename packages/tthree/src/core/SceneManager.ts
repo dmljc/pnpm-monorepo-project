@@ -2,6 +2,7 @@ import {
     Scene,
     Color,
     AmbientLight,
+    HemisphereLight,
     DirectionalLight,
     DirectionalLightHelper,
     CameraHelper,
@@ -34,7 +35,7 @@ export interface SceneManagerConfig {
     showAxes?: boolean;
     /** 是否启用实时阴影 */
     enableShadows?: boolean;
-    /** 阴影贴图边长，1024–2048 */
+    /** 阴影贴图边长，1024–8192 */
     shadowMapSize?: number;
     /** 是否显示方向光 Helper */
     showLightHelper?: boolean;
@@ -73,6 +74,8 @@ export class SceneManager {
 
     /** 场景配置 */
     private config: SceneManagerConfig;
+
+    private ambientLight?: AmbientLight | HemisphereLight;
 
     /** 投射阴影的方向光 */
     private directionalLight: DirectionalLight | undefined;
@@ -144,12 +147,12 @@ export class SceneManager {
         const scene = new Scene();
         scene.background = new Color(SCENE_DEFAULTS.BACKGROUND);
 
-        // 浅色背景上环境光用半强度，避免和方向光叠在一起把浅色材质顶白。
-        const ambientLight = new AmbientLight(
+        // 无 HDR 或加载期间保留基础补光。
+        this.ambientLight = new AmbientLight(
             0xffffff,
             SCENE_DEFAULTS.SHADOW.ambientIntensity,
         );
-        scene.add(ambientLight);
+        scene.add(this.ambientLight);
 
         // 方向光负责主照明。阴影按需开启，模型进来后再按包围盒摆一次范围。
         const directionalLight = new DirectionalLight(
@@ -164,7 +167,7 @@ export class SceneManager {
         directionalLight.shadow.bias = SCENE_DEFAULTS.SHADOW.bias;
         // 轻微软化投影边缘，保留阴影中的材质细节。
         directionalLight.shadow.radius = 1.5;
-        directionalLight.shadow.intensity = 0.88;
+        directionalLight.shadow.intensity = 0.8;
         directionalLight.shadow.autoUpdate = false;
         scene.add(directionalLight);
         scene.add(directionalLight.target);
@@ -182,6 +185,23 @@ export class SceneManager {
         }
 
         return scene;
+    }
+
+    /** 内置天空加载成功后再切换光照，避免加载失败时暗部失去补光。 */
+    public applySkyLighting(): void {
+        if (!this.scene || !this.ambientLight || !this.directionalLight) return;
+        const sky = SCENE_DEFAULTS.ENVIRONMENT;
+        this.scene.remove(this.ambientLight);
+        this.ambientLight.dispose();
+        this.ambientLight = new HemisphereLight(
+            0xe3efff,
+            0xb8aa99,
+            sky.ambientIntensity,
+        );
+        this.scene.add(this.ambientLight);
+        this.directionalLight.color.setHex(0xfff4e3);
+        this.directionalLight.intensity = sky.directionalIntensity;
+        this.directionalLight.shadow.intensity = sky.shadowIntensity;
     }
 
     /**
@@ -314,6 +334,7 @@ export class SceneManager {
             // 使用递归释放场景中所有对象的资源
             disposeObject(this.scene);
             this.scene = undefined;
+            this.ambientLight = undefined;
             this.directionalLight = undefined;
             this.contentBox = undefined;
             this.lightHelper = undefined;

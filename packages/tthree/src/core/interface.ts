@@ -1,3 +1,5 @@
+import type { PixelRatio } from "../config/constants";
+
 /**
  * Tthree 应用配置
  *
@@ -6,6 +8,12 @@
 export interface TthreeConfig {
     /** 挂载的DOM元素 */
     container: HTMLElement;
+    /** HDR 地址，默认使用内置天空贴图；false 关闭环境贴图。 */
+    environment?: string | false;
+    /** 环境光照强度，默认值见 SCENE_DEFAULTS.ENVIRONMENT.intensity。 */
+    environmentIntensity?: number;
+    /** 同时用 HDR 作为背景，默认关闭。 */
+    environmentBackground?: boolean;
     /**
      * 页面恢复可见时应用最新业务状态。异步同步完成后自动重绘。
      * 再次隐藏或停止时 signal 会中止，提交异步结果前请检查 signal.aborted。
@@ -17,15 +25,11 @@ export interface TthreeConfig {
      */
     enableShadows?: boolean;
     /**
-     * 阴影贴图边长，默认 1024，可配 1024–2048。
-     * 近景精细展示可用 2048；常规大屏用 1024。
+     * 阴影贴图边长，默认 1024，可配 1024 / 2048 / 4096 / 8192。
      */
     shadowMapSize?: number;
-    /**
-     * 渲染像素比上限。不传时按容器宽度自动选择：
-     * 小于 1920 → 1.5；1920–2560 → 1.25；不小于 2560 → 1。硬上限 2。
-     */
-    maxPixelRatio?: number;
+    /** 固定渲染像素比，可选 1、1.5、2，默认 1.5。 */
+    pixelRatio?: PixelRatio;
     /** 是否启用抗锯齿 */
     antialias?: boolean;
     /** 是否启用控制器 */

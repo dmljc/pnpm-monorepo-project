@@ -1,3 +1,4 @@
+import { InteractionBudget } from "../core/InteractionBudget";
 import { watchVisibility } from "./LifecycleManager";
 import type { Scene, PerspectiveCamera } from "three";
 import type { TthreeConfig } from "../core/interface";
@@ -42,8 +43,31 @@ export class AnimationManager {
     /** 取消页面可见性监听 */
     private stopWatchingVisibility?: () => void;
 
+    private readonly budget = new InteractionBudget();
+    private interacting = false;
+    private readonly onStart = (): void => {
+        this.interacting = true;
+    };
+    private readonly onEnd = (): void => {
+        this.interacting = false;
+        if (this.restoreQualityAt) this.deferQuality();
+    };
+
+    /** 等待输入结束且阻尼停稳，避免慢帧间隙反复触发补绘。 */
+    private deferQuality(): void {
+        this.restoreQualityAt = performance.now() + 250;
+    }
+
+    private restoreQualityAt = 0;
+
     /** 相机变化时标记脏帧并通知性能面板 */
     private readonly onCameraChange = (): void => {
+        if (
+            this.renderEngine.isGTAOEnabled ||
+            this.renderEngine.adaptiveInteraction
+        ) {
+            this.deferQuality();
+        }
         this.performancePanel?.noteCameraChange();
         this.invalidate();
     };
@@ -154,6 +178,8 @@ export class AnimationManager {
             );
         }
         this.invalidate();
+        this.cameraController.controls?.addEventListener("start", this.onStart);
+        this.cameraController.controls?.addEventListener("end", this.onEnd);
         this.cameraController.controls?.addEventListener(
             "change",
             this.onCameraChange,
@@ -198,10 +224,29 @@ export class AnimationManager {
             }
         }
 
+        if (
+            !this.interacting &&
+            this.restoreQualityAt &&
+            performance.now() >= this.restoreQualityAt
+        ) {
+            this.restoreQualityAt = 0;
+            this.invalidate();
+        }
+
+        this.budget.pollGPU();
         const rendered = this.dirty;
         if (rendered) {
             this.dirty = false;
-            this.renderEngine.render(scene, camera);
+            const renderer = this.renderEngine.renderer;
+            const moving = this.restoreQualityAt !== 0;
+            const sample = moving && !!this.performancePanel;
+            if (renderer && sample) this.budget.beginFrame(renderer);
+            try {
+                this.renderEngine.render(scene, camera, moving);
+            } finally {
+                if (renderer && sample) this.budget.endFrame();
+                this.performancePanel?.endFrame();
+            }
             this.stats?.update();
         }
         const renderer = this.renderEngine.renderer;
@@ -212,6 +257,7 @@ export class AnimationManager {
                 scene,
                 camera,
                 animating,
+                this.budget,
             );
         }
     }
@@ -256,8 +302,15 @@ export class AnimationManager {
      * 停止渲染循环
      */
     public stop(): void {
+        this.interacting = false;
+        this.restoreQualityAt = 0;
         this.stopWatchingVisibility?.();
         this.stopWatchingVisibility = undefined;
+        this.cameraController.controls?.removeEventListener(
+            "start",
+            this.onStart,
+        );
+        this.cameraController.controls?.removeEventListener("end", this.onEnd);
         this.cameraController.controls?.removeEventListener(
             "change",
             this.onCameraChange,
@@ -269,6 +322,7 @@ export class AnimationManager {
             "webglcontextrestored",
             this.invalidate,
         );
+        this.budget.dispose();
         this.renderEngine.stop();
     }
 

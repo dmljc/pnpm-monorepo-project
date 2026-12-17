@@ -88,7 +88,7 @@ const Dashboard: FC = () => {
         return (
             SCENES.find((scene) => scene.id === path)?.id ??
             MODELS.find((model) => model.id === path)?.id ??
-            null
+            (path === "" ? "park" : null)
         );
     });
     const [progress, setProgress] = useState<number | null>(null);
@@ -102,7 +102,7 @@ const Dashboard: FC = () => {
             setSelection(
                 SCENES.find((scene) => scene.id === path)?.id ??
                     MODELS.find((model) => model.id === path)?.id ??
-                    null,
+                    (path === "" ? "park" : null),
             );
         };
         window.addEventListener("popstate", onPopState);
@@ -122,7 +122,9 @@ const Dashboard: FC = () => {
 
         const app = new Tthree({
             container,
+            pixelRatio: selection === "big-park" ? 1 : undefined,
             enableShadows: true,
+            shadowMapSize: 8192,
             // showLightHelper: true,
             // showShadowHelper: true,
             // showCameraHelper: true,
@@ -143,6 +145,8 @@ const Dashboard: FC = () => {
         setProgress(0);
         void app.loadModel((scene ?? model)!.url).then((result) => {
             if (!active || !result) return;
+            app.renderEngine.adaptiveInteraction = true;
+            app.renderEngine.enableGTAO();
             if (model) {
                 app.fitCameraToObject(result.model);
             }

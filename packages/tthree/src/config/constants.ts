@@ -1,5 +1,9 @@
 import { ACESFilmicToneMapping } from "three";
 
+/** 支持的固定渲染像素比。 */
+export const PIXEL_RATIO_LEVELS = [1, 1.5, 2] as const;
+export type PixelRatio = (typeof PIXEL_RATIO_LEVELS)[number];
+
 /**
  * 默认常量配置
  *
@@ -24,23 +28,8 @@ export const RENDERER_DEFAULTS = {
         toneMapping: ACESFilmicToneMapping,
     },
 
-    /**
-     * 像素比策略。孪生大屏 CSS 分辨率已经很高，不宜再跟满 devicePixelRatio。
-     */
-    PIXEL_RATIO: {
-        /** 未传 maxPixelRatio 且非超大屏时的默认上限 */
-        defaultMax: 1.5,
-        /** 业务可配的硬上限 */
-        hardMax: 2,
-        /** CSS 宽度 ≥ 该值时，自动上限降为 largeScreenMax */
-        largeScreenWidth: 2560,
-        largeScreenMax: 1,
-        /** CSS 宽度 ≥ 该值且未到超大屏时，自动上限 */
-        midScreenWidth: 1920,
-        midScreenMax: 1.25,
-        /** 单帧渲染像素预算，超出则继续下调 pixelRatio */
-        maxRenderPixels: 8_000_000,
-    },
+    /** 固定渲染像素比，不随设备或交互改变。 */
+    PIXEL_RATIO: 1.5,
 } as const;
 
 /**
@@ -82,17 +71,28 @@ export const SCENE_DEFAULTS = {
     /** 背景颜色 */
     BACKGROUND: 0xf0f0f0,
 
+    /** 内置 HDR 仅用于环境光照和反射，默认保留纯色背景。 */
+    ENVIRONMENT: {
+        url: new URL("../assets/puresky_2k.hdr", import.meta.url).href,
+        // 天空贴图提供柔和补光，直射光和投影由方向光负责。
+        intensity: 0.08,
+        // 内置天空生效后，减少均匀补光，让阴影主要由天空散射光照亮。
+        ambientIntensity: 0.1,
+        directionalIntensity: 2.2,
+        shadowIntensity: 1,
+    },
+
     /**
      * 方向光阴影。
      * 模型加载后按包围盒摆一次光源和阴影范围。
      */
     SHADOW: {
-        /** 孪生大屏默认分辨率，可配 1024–2048 */
+        /** 孪生大屏默认分辨率，可配 1024–8192 */
         mapSize: 1024,
         /** 阴影贴图边长下限 */
         mapSizeMin: 1024,
         /** 阴影贴图边长上限 */
-        mapSizeMax: 2048,
+        mapSizeMax: 8192,
         /** 大场景采用较强侧向主光，增强接触阴影层次 */
         directionalIntensity: 2.2,
         /** 环境光强度（浅色背景上宜偏低） */

@@ -4,6 +4,8 @@
  * 将同材质静态网格合并以降低 draw call；透明、蒙皮与变形目标保持独立
  */
 import {
+    Box3,
+    Vector3,
     BufferAttribute,
     BufferGeometry,
     Group,
@@ -152,6 +154,8 @@ export async function mergeMeshesByMaterial(root: Object3D): Promise<Object3D> {
             const material = chunk[0].mesh.material as Material;
             const geometry = mergeGroup(chunk, rootInverse);
             const mesh = new Mesh(geometry, material);
+            mesh.layers.mask = chunk[0].mesh.layers.mask;
+            mesh.renderOrder = chunk[0].mesh.renderOrder;
             mesh.name = material.name || "merged";
             mesh.castShadow = chunk.some((member) => member.mesh.castShadow);
             mesh.receiveShadow = chunk.some(
@@ -490,34 +494,61 @@ function mergeGroup(
     return merged;
 }
 
-/**
- * 按 Uint16 能索引的顶点数，把一组网格拆成多段。
- *
- * @param members - 同一分组里的网格
- * @returns 拆分后的网格段。没有索引时只有一段
- */
+/** 对高面数组按世界 XZ 分区，分区内仍遵守 Uint16 顶点预算。 */
 function chunkMembers(members: MergeMember[]): MergeMember[][] {
-    // 没有索引的网格不存在 Uint16 上限，整组合并即可。
-    if (members[0].mesh.geometry.index === null) {
-        return [members];
-    }
+    const triangles = members.reduce((sum, { mesh }) => {
+        const geometry = mesh.geometry;
+        return (
+            sum +
+            (geometry.index ?? geometry.getAttribute("position")).count / 3
+        );
+    }, 0);
+    const cells = new Map<number, MergeMember[]>();
+    // 按材质复杂度限制格数，避免低面数小组产生大量额外绘制。
+    if (triangles >= 45000 && members.length >= 4) {
+        const bounds = new Box3();
+        const boxes = members.map(({ mesh, matrixWorld }) => {
+            if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+            const box = mesh.geometry
+                .boundingBox!.clone()
+                .applyMatrix4(matrixWorld);
+            bounds.union(box);
+            return box;
+        });
+        const divisions = Math.min(8, Math.ceil(Math.sqrt(triangles / 35000)));
+        const size = bounds.getSize(new Vector3());
+        const cell = Math.max(size.x, size.z, 0.001) / divisions;
+        const center = new Vector3();
+        boxes.forEach((box, index) => {
+            box.getCenter(center).sub(bounds.min);
+            const x = Math.min(divisions - 1, Math.floor(center.x / cell));
+            const z = Math.min(divisions - 1, Math.floor(center.z / cell));
+            // 跨区长管道独立分组，避免撑大局部设备的包围球。
+            const wide =
+                box.max.x - box.min.x > cell || box.max.z - box.min.z > cell;
+            const key = x + z * divisions + (wide ? divisions * divisions : 0);
+            const group = cells.get(key);
+            if (group) group.push(members[index]);
+            else cells.set(key, [members[index]]);
+        });
+    } else cells.set(0, members);
 
     const chunks: MergeMember[][] = [];
-    let chunk: MergeMember[] = [];
-    let vertices = 0;
-
-    for (const member of members) {
-        const count = member.mesh.geometry.getAttribute("position").count;
-        if (chunk.length > 0 && vertices + count > MAX_UINT16_VERTICES) {
-            chunks.push(chunk);
-            chunk = [];
-            vertices = 0;
+    for (const group of cells.values()) {
+        let chunk: MergeMember[] = [];
+        let vertices = 0;
+        for (const member of group) {
+            const count = member.mesh.geometry.getAttribute("position").count;
+            if (chunk.length && vertices + count > MAX_UINT16_VERTICES) {
+                chunks.push(chunk);
+                chunk = [];
+                vertices = 0;
+            }
+            chunk.push(member);
+            vertices += count;
         }
-        chunk.push(member);
-        vertices += count;
+        if (chunk.length) chunks.push(chunk);
     }
-
-    if (chunk.length > 0) chunks.push(chunk);
     return chunks;
 }
 

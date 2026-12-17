@@ -10,7 +10,7 @@
 
 ### LoadingManager
 
-加载管理器类：负责管理资源加载进度、回调和统计信息
+加载管理器
 
 ## 使用示例
 
@@ -786,6 +786,17 @@ onLoadError?: (url, error) => void;
 
 `void`
 
+<a id="mergemeshesbymaterial"></a>
+
+##### mergeMeshesByMaterial?
+
+```ts
+mergeMeshesByMaterial?: boolean;
+```
+
+加载后按材质合并网格（默认 true）。
+透明网格保持独立。存在蒙皮时跳过整棵模型。
+
 ---
 
 <a id="modelloadresult"></a>
@@ -795,6 +806,16 @@ onLoadError?: (url, error) => void;
 模型加载结果
 
 #### Properties
+
+<a id="resources"></a>
+
+##### resources?
+
+```ts
+resources?: readonly ModelResource[];
+```
+
+主文件及外部资源清单
 
 <a id="model"></a>
 
@@ -825,3 +846,13 @@ url: string;
 ```
 
 模型 URL
+
+<a id="bytes"></a>
+
+##### bytes
+
+```ts
+bytes: number;
+```
+
+主文件及可统计外部资源的总字节数；读不到时为 0

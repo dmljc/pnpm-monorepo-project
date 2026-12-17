@@ -1,6 +1,19 @@
-import { WebGLRenderer, Scene, PerspectiveCamera, Timer } from "three";
-import { RENDERER_DEFAULTS } from "../config/constants";
-import { resolvePixelRatio } from "../utils/pixelRatio";
+import {
+    WebGLRenderer,
+    Scene,
+    PerspectiveCamera,
+    Timer,
+    Mesh,
+    Sphere,
+    DirectionalLight,
+} from "three";
+import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
+import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
+import {
+    PIXEL_RATIO_LEVELS,
+    RENDERER_DEFAULTS,
+    type PixelRatio,
+} from "../config/constants";
 
 /**
  * 渲染引擎配置
@@ -12,8 +25,8 @@ export interface RenderEngineConfig {
     antialias?: boolean;
     /** 是否启用实时阴影 */
     enableShadows?: boolean;
-    /** 渲染像素比上限 */
-    maxPixelRatio?: number;
+    /** 固定渲染像素比，默认 1.5 */
+    pixelRatio?: PixelRatio;
 }
 
 /**
@@ -57,8 +70,7 @@ export class RenderEngine {
     /** 挂载容器 */
     private container: HTMLElement;
 
-    /** 业务配置的像素比上限；未配置时由大屏策略自动决定 */
-    private maxPixelRatio: number | undefined;
+    private pixelRatio: PixelRatio = RENDERER_DEFAULTS.PIXEL_RATIO;
 
     /**
      * 创建渲染引擎实例
@@ -67,7 +79,8 @@ export class RenderEngine {
      */
     constructor(config: RenderEngineConfig) {
         this.container = config.container;
-        this.maxPixelRatio = config.maxPixelRatio;
+        if (config.pixelRatio !== undefined)
+            this.setPixelRatio(config.pixelRatio);
     }
 
     /**
@@ -90,13 +103,9 @@ export class RenderEngine {
         renderer.toneMapping = RENDERER_DEFAULTS.OUTPUT.toneMapping;
         renderer.shadowMap.enabled = config.enableShadows === true;
 
-        if (config.maxPixelRatio !== undefined) {
-            this.maxPixelRatio = config.maxPixelRatio;
-        }
-
-        this.container.appendChild(renderer.domElement);
-
         this.renderer = renderer;
+        this.setPixelRatio(config.pixelRatio ?? this.pixelRatio);
+        this.container.appendChild(renderer.domElement);
         return renderer;
     }
 
@@ -109,18 +118,87 @@ export class RenderEngine {
     public setSize(width: number, height: number): void {
         if (!this.renderer) return;
 
-        const ratio = resolvePixelRatio(width, height, this.maxPixelRatio);
-        this.renderer.setPixelRatio(ratio);
+        // 外部传入的渲染器也使用同一配置。
+        this.setPixelRatio(this.pixelRatio);
         this.renderer.setSize(width, height);
     }
 
-    /**
-     * 更新像素比上限。随后请再调用 setSize 使之生效。
-     *
-     * @param maxPixelRatio - 新的上限；传 undefined 恢复自动策略
-     */
-    public setMaxPixelRatio(maxPixelRatio?: number): void {
-        this.maxPixelRatio = maxPixelRatio;
+    /** 设置固定像素比，初始化前调用也会保留。 */
+    public setPixelRatio(ratio: PixelRatio): void {
+        if (!PIXEL_RATIO_LEVELS.includes(ratio)) {
+            throw new RangeError("pixelRatio 必须为 1、1.5 或 2");
+        }
+        this.pixelRatio = ratio;
+        if (this.renderer && this.renderer.getPixelRatio() !== ratio) {
+            this.renderer.setPixelRatio(ratio);
+        }
+    }
+
+    /** 仅在业务主动开启时调整交互画质。 */
+    public adaptiveInteraction = false;
+    private readonly hiddenMeshes: Mesh[] = [];
+    private readonly sphere = new Sphere();
+
+    /** 只临时隐藏投影直径不足两个渲染像素的静态叶网格，不影响阴影贴图生成。 */
+    private hideTinyMeshes(
+        scene: Scene,
+        camera: PerspectiveCamera,
+        height: number,
+    ): void {
+        if (
+            scene.children.some(
+                (child) =>
+                    child instanceof DirectionalLight &&
+                    child.castShadow &&
+                    (child.shadow.autoUpdate || child.shadow.needsUpdate),
+            )
+        )
+            return;
+        camera.updateWorldMatrix(true, false);
+        const focal = height * camera.projectionMatrix.elements[5];
+        scene.traverseVisible((mesh) => {
+            if (
+                !(mesh instanceof Mesh) ||
+                mesh.type !== "Mesh" ||
+                mesh.children.length ||
+                !mesh.frustumCulled ||
+                mesh.morphTargetInfluences ||
+                "isInstancedMesh" in mesh ||
+                "isBatchedMesh" in mesh
+            )
+                return;
+            const bounds = mesh.geometry.boundingSphere;
+            if (!bounds || bounds.isEmpty()) return;
+            const sphere = this.sphere
+                .copy(bounds)
+                .applyMatrix4(mesh.matrixWorld);
+            const center = sphere.center.applyMatrix4(
+                camera.matrixWorldInverse,
+            );
+            const depth = -center.z - sphere.radius;
+            if (depth <= camera.near) return;
+            // 视野边缘的透视投影会放大包围球，保守估计避免误剔除。
+            if (
+                sphere.radius * focal * center.length() <
+                2 * depth * -center.z
+            ) {
+                mesh.visible = false;
+                this.hiddenMeshes.push(mesh);
+            }
+        });
+    }
+
+    private gtaoEnabled = false;
+    private gtao?: GTAOPass;
+    private blendQuad?: FullScreenQuad;
+
+    /** 在下一次绘制时启用接触遮蔽。 */
+    public enableGTAO(): void {
+        this.gtaoEnabled = true;
+    }
+
+    public get isGTAOEnabled(): boolean {
+        return this.gtaoEnabled;
     }
 
     /**
@@ -128,11 +206,79 @@ export class RenderEngine {
      *
      * @param scene - 场景实例
      * @param camera - 相机实例
+     * @param cameraMoving - 交互期间跳过法线预处理与 GTAO，保留已有渲染资源
      */
-    public render(scene: Scene, camera: PerspectiveCamera): void {
-        if (!this.renderer) return;
+    public render(
+        scene: Scene,
+        camera: PerspectiveCamera,
+        cameraMoving = false,
+    ): void {
+        const renderer = this.renderer;
+        if (!renderer) return;
+        try {
+            if (cameraMoving && this.adaptiveInteraction) {
+                this.hideTinyMeshes(scene, camera, renderer.domElement.height);
+            }
+            renderer.render(scene, camera);
+        } finally {
+            for (const mesh of this.hiddenMeshes) mesh.visible = true;
+            this.hiddenMeshes.length = 0;
+        }
+        if (
+            cameraMoving ||
+            !this.gtaoEnabled ||
+            !renderer.extensions.has("EXT_color_buffer_float")
+        )
+            return;
 
-        this.renderer.render(scene, camera);
+        const { width, height } = renderer.domElement;
+        if (!width || !height) return;
+        if (!this.gtao) {
+            const pass = new GTAOPass(scene, camera, width, height);
+            // 仅法线预处理使用普通透视深度，供 GTAO 和降噪反投影。
+            pass.normalMaterial.onBeforeCompile = (shader) => {
+                shader.fragmentShader = shader.fragmentShader.replace(
+                    "#include <logdepthbuf_fragment>",
+                    "",
+                );
+            };
+            pass.updateGtaoMaterial({
+                screenSpaceRadius: true,
+                radius: 0.18,
+                thickness: 0.12,
+                samples: 30,
+            });
+            // Off 仍计算降噪结果，但跳过颜色复制，直接叠加到原有抗锯齿画面。
+            pass.output = GTAOPass.OUTPUT.Off;
+            pass.blendMaterial.uniforms.tDiffuse.value = pass.gtaoMap;
+            pass.blendMaterial.uniforms.intensity.value = 0.36;
+            this.blendQuad = new FullScreenQuad(pass.blendMaterial);
+            this.gtao = pass;
+        }
+        const pass = this.gtao;
+        pass.scene = scene;
+        pass.camera = camera;
+        if (pass.width !== width || pass.height !== height)
+            pass.setSize(width, height);
+
+        const { autoClear } = renderer;
+        const { autoReset } = renderer.info;
+        renderer.info.autoReset = false;
+        try {
+            pass.render(
+                renderer,
+                pass.pdRenderTarget,
+                pass.gtaoRenderTarget,
+                0,
+                false,
+            );
+            renderer.setRenderTarget(null);
+            renderer.autoClear = false;
+            this.blendQuad?.render(renderer);
+        } finally {
+            renderer.autoClear = autoClear;
+            renderer.info.autoReset = autoReset;
+        }
     }
 
     /**
@@ -193,6 +339,13 @@ export class RenderEngine {
     public dispose(): void {
         this.stop();
         this.timer.dispose();
+        this.blendQuad?.dispose();
+        this.gtao?.blendMaterial.dispose();
+        this.gtao?.gtaoMaterial.dispose();
+        this.gtao?.dispose();
+        this.blendQuad = undefined;
+        this.gtao = undefined;
+        this.gtaoEnabled = false;
 
         if (this.renderer) {
             this.renderer.dispose();

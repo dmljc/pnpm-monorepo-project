@@ -1,3 +1,4 @@
+import type { InteractionBudget } from "./InteractionBudget";
 import { Mesh, type Object3D } from "three";
 import type { ModelResource, ModelLoadResult } from "../loaders/ModelLoader";
 import type { PerspectiveCamera, Scene, WebGLRenderer } from "three";
@@ -24,6 +25,14 @@ export class PerformancePanel {
     /** 运行状态数值 */
     private readonly stateNode: HTMLSpanElement;
 
+    private readonly timingNode: HTMLSpanElement;
+    private lastInteraction = false;
+
+    public endFrame(): void {
+        this.lastInteraction = this.cameraChanged;
+        this.cameraChanged = false;
+    }
+
     /** 绘制次数数值 */
     private readonly callsNode: HTMLSpanElement;
 
@@ -48,7 +57,7 @@ export class PerformancePanel {
     /** 自上次刷新以来的渲染帧数 */
     private frames = 0;
 
-    /** 采样窗口内是否发生过相机交互 */
+    /** 本帧是否发生过相机交互 */
     private cameraChanged = false;
 
     /** 采样窗口内是否存在动画更新 */
@@ -61,7 +70,7 @@ export class PerformancePanel {
     private readonly sceneTriangles: HTMLSpanElement;
 
     /**
-     * 标记本采样窗口发生了相机变化
+     * 标记下一次绘制由相机变化触发
      */
     public noteCameraChange(): void {
         this.cameraChanged = true;
@@ -89,12 +98,14 @@ export class PerformancePanel {
         applyPanelStyle(this.root);
         this.fpsNode = this.addRow("帧率");
         this.stateNode = this.addRow("状态");
+        this.timingNode = this.addRow("CPU/GPU 耗时");
+        this.root.title = "交互耗时：CPU / GPU，分别统计最近 60 个有效样本";
         this.callsNode = this.addRow("绘制次数");
         this.sceneTriangles = this.addRow("场景三角形");
         this.trianglesNode = this.addRow("渲染三角形");
         this.modelNode = this.addRow("场景文件大小");
         this.ratioNode = this.addRow("像素比");
-        this.canvasNode = this.addRow("画布尺寸");
+        this.canvasNode = this.addRow("渲染尺寸");
         this.meshRate = this.addRow("Mesh 剔除率");
         this.triangleRate = this.addRow("三角形剔除率");
     }
@@ -127,30 +138,33 @@ export class PerformancePanel {
         scene?: Scene,
         camera?: PerspectiveCamera,
         animating = false,
+        budget?: InteractionBudget,
     ): void {
         if (rendered) this.frames += 1;
         this.animated ||= animating;
         const now = performance.now();
         const elapsed = now - this.lastSample;
         if (elapsed < UPDATE_INTERVAL_MS) return;
+        if (budget) {
+            const [cpu, gpu] = budget.summary();
+            setText(this.timingNode, `${cpu} / ${gpu} ms`);
+        }
 
         const drew = this.frames > 0;
         const state = !drew
             ? "静止"
-            : this.cameraChanged
+            : this.lastInteraction
               ? "相机交互"
               : this.animated
                 ? "动画"
                 : "按需更新";
-        this.cameraChanged = this.animated = false;
+        this.animated = false;
         const fps = Math.round((this.frames * 1000) / elapsed);
         this.frames = 0;
         this.lastSample = now;
 
         const canvas = renderer.domElement;
-        const cssWidth = canvas.clientWidth;
-        const cssHeight = canvas.clientHeight;
-        const ratio = cssWidth > 0 ? canvas.width / cssWidth : 0;
+        const ratio = renderer.getPixelRatio();
 
         setText(this.fpsNode, `${fps} FPS`);
         setText(this.stateNode, state);
@@ -160,7 +174,7 @@ export class PerformancePanel {
         );
         setText(this.trianglesNode, formatWan(renderer.info.render.triangles));
         setText(this.ratioNode, ratio > 0 ? `${ratio.toFixed(2)} 倍` : "—");
-        setText(this.canvasNode, `${cssWidth}×${cssHeight} 像素`);
+        setText(this.canvasNode, `${canvas.width}×${canvas.height} 像素`);
 
         if (!drew || !scene) return;
         this.updateResources(scene);

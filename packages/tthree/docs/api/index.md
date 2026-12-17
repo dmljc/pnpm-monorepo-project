@@ -10,7 +10,9 @@
 
 ### Tthree
 
-Three.js 应用类：负责 Three.js 应用的创建、初始化、渲染和销毁
+Three.js 应用入口
+
+负责应用的创建、初始化、渲染循环、模型加载与销毁
 
 ## 使用示例
 
@@ -88,18 +90,13 @@ init(): this;
 
 初始化应用
 
-1. 创建场景
-2. 创建相机
-3. 创建渲染器
-4. 创建控制器
-5. 启用尺寸自适应
-6. 设置初始化标记
+创建场景、相机、渲染器与控制器，启用尺寸自适应并启动渲染循环。
 
 ###### Returns
 
 `this`
 
-this - 支持链式调用
+this，支持链式调用
 
 <a id="start"></a>
 
@@ -137,7 +134,7 @@ getIsRunning(): boolean;
 
 `boolean`
 
-是否正在运行(boolean)
+是否正在运行
 
 <a id="getcontainer"></a>
 
@@ -153,7 +150,7 @@ getContainer(): HTMLElement;
 
 `HTMLElement`
 
-容器DOM元素(HTMLElement)
+挂载容器 DOM 元素
 
 <a id="addmesh"></a>
 
@@ -165,10 +162,7 @@ addMesh(mesh): void;
 
 向场景添加网格对象
 
-**功能说明：**
-
-- 自动将网格添加到场景中
-- 如果未初始化，会自动调用 init()
+未初始化时会自动调用 [Tthree.init](#init)。
 
 ###### Parameters
 
@@ -207,7 +201,7 @@ getContainerSize(): object;
 
 `object`
 
-容器宽度和高度(number, number)
+容器宽度和高度
 
 ###### width
 
@@ -229,15 +223,9 @@ height: number;
 loadModel(url, autoAddToScene?): Promise<ModelLoadResult | null>;
 ```
 
-加载 GLTF/GLB 3D 模型
+加载 GLTF/GLB 模型
 
-**功能说明：**
-
-- 自动创建模型加载器
-- 自动将模型添加到场景
-- 内置错误处理，无需外部 try-catch
-- 通过 `onLoadProgress` 把加载进度交给页面绘制
-- 如果未初始化，会自动调用 init()
+未初始化时会自动 init；内置错误处理，失败返回 null。
 
 ###### Parameters
 
@@ -245,7 +233,7 @@ loadModel(url, autoAddToScene?): Promise<ModelLoadResult | null>;
 
 `string`
 
-模型文件的 URL
+模型文件 URL
 
 ###### autoAddToScene?
 
@@ -257,7 +245,7 @@ loadModel(url, autoAddToScene?): Promise<ModelLoadResult | null>;
 
 `Promise`\<[`ModelLoadResult`](loaders.md#modelloadresult) \| `null`\>
 
-Promise<ModelLoadResult | null> 加载结果，失败时返回 null
+加载结果，失败时返回 null
 
 ###### Example
 
@@ -287,11 +275,7 @@ loadModels(urls, autoAddToScene?): Promise<ModelLoadResult[]>;
 
 批量加载多个模型
 
-**功能说明：**
-
-- 内置错误处理，部分失败不影响其他模型加载
-- 自动将成功加载的模型添加到场景
-- 无需外部 try-catch
+部分失败不影响其余模型；成功项可按需自动入景。
 
 ###### Parameters
 
@@ -327,6 +311,83 @@ await app.loadModels([
 ]);
 ```
 
+<a id="setpixelratio"></a>
+
+##### setPixelRatio()
+
+```ts
+setPixelRatio(pixelRatio): this;
+```
+
+设置固定渲染像素比并请求重绘，无需重建场景。
+
+###### Parameters
+
+###### pixelRatio
+
+`1` \| `1.5` \| `2`
+
+###### Returns
+
+`this`
+
+<a id="invalidate"></a>
+
+##### invalidate()
+
+```ts
+invalidate(): this;
+```
+
+直接修改模型、轨迹或告警材质后请求重绘。同一帧内多次调用只绘制一次。
+
+###### Returns
+
+`this`
+
+<a id="updateshadows"></a>
+
+##### updateShadows()
+
+```ts
+updateShadows(): this;
+```
+
+请求下一帧重算阴影贴图并重绘。
+静态场景加载后会自动冻结；小车移动、设备位姿变化时再调用。
+
+###### Returns
+
+`this`
+
+<a id="fitcameratoobject"></a>
+
+##### fitCameraToObject()
+
+```ts
+fitCameraToObject(object, padding?): this;
+```
+
+将相机取景到指定对象，适用于单体模型预览。
+
+###### Parameters
+
+###### object
+
+`Object3D`
+
+需要完整显示的对象
+
+###### padding?
+
+`number` = `1.35`
+
+取景留白系数，默认 1.35
+
+###### Returns
+
+`this`
+
 <a id="addframeupdater"></a>
 
 ##### addFrameUpdater()
@@ -337,27 +398,21 @@ addFrameUpdater(updater): this;
 
 注册帧更新回调
 
-用于需要每帧更新的扩展模块
+动画结束后应移除；画面未变时可返回 false 跳过绘制。
 
 ###### Parameters
 
 ###### updater
 
-(`dt`, `t`) => `void`
+(`dt`, `t`) => `unknown`
 
-每帧调用的回调函数，参数为 (deltaTime, elapsedTime)
+每帧回调，参数为 (deltaTime, elapsedTime)
 
 ###### Returns
 
 `this`
 
-this - 支持链式调用
-
-###### Example
-
-```typescript
-app.addFrameUpdater((delta) => mixer.update(delta));
-```
+this，支持链式调用
 
 <a id="adddisposer"></a>
 
@@ -405,7 +460,7 @@ removeFrameUpdater(updater): this;
 
 `this`
 
-this - 支持链式调用
+this，支持链式调用
 
 <a id="clearframeupdaters"></a>
 
@@ -421,7 +476,7 @@ clearFrameUpdaters(): this;
 
 `this`
 
-this - 支持链式调用
+this，支持链式调用
 
 <a id="stop"></a>
 
@@ -437,7 +492,7 @@ stop(): this;
 
 `this`
 
-this - 支持链式调用
+this，支持链式调用
 
 <a id="dispose"></a>
 
@@ -471,7 +526,7 @@ get scene(): Scene<Object3DEventMap> | undefined;
 
 `Scene`\<`Object3DEventMap`\> \| `undefined`
 
-场景实例(Scene)
+场景实例
 
 <a id="camera"></a>
 
@@ -489,7 +544,7 @@ get camera(): PerspectiveCamera | undefined;
 
 `PerspectiveCamera` \| `undefined`
 
-相机实例(PerspectiveCamera)
+透视相机实例
 
 <a id="renderer"></a>
 
@@ -507,7 +562,7 @@ get renderer(): WebGLRenderer | undefined;
 
 `WebGLRenderer` \| `undefined`
 
-渲染器实例(WebGLRenderer)
+WebGL 渲染器实例
 
 <a id="controls"></a>
 
@@ -519,13 +574,13 @@ get renderer(): WebGLRenderer | undefined;
 get controls(): OrbitControls<Camera> | undefined;
 ```
 
-获取 OrbitControls 控制器实例
+获取轨道控制器实例
 
 ###### Returns
 
 `OrbitControls`\<`Camera`\> \| `undefined`
 
-控制器实例(OrbitControls)
+OrbitControls 实例
 
 #### Constructors
 
@@ -557,7 +612,9 @@ new Tthree(config): Tthree;
 
 ### TthreeConfig
 
-Three.js 应用实例配置选项
+Tthree 应用配置
+
+创建应用实例时传入的初始化选项
 
 #### Properties
 
@@ -570,6 +627,88 @@ container: HTMLElement;
 ```
 
 挂载的DOM元素
+
+<a id="environment"></a>
+
+##### environment?
+
+```ts
+environment?: string | false;
+```
+
+HDR 地址，默认使用内置天空贴图；false 关闭环境贴图。
+
+<a id="environmentintensity"></a>
+
+##### environmentIntensity?
+
+```ts
+environmentIntensity?: number;
+```
+
+环境光照强度，默认值见 SCENE_DEFAULTS.ENVIRONMENT.intensity。
+
+<a id="environmentbackground"></a>
+
+##### environmentBackground?
+
+```ts
+environmentBackground?: boolean;
+```
+
+同时用 HDR 作为背景，默认关闭。
+
+<a id="onvisibilityresume"></a>
+
+##### onVisibilityResume?
+
+```ts
+onVisibilityResume?: (signal) => void | Promise<void>;
+```
+
+页面恢复可见时应用最新业务状态。异步同步完成后自动重绘。
+再次隐藏或停止时 signal 会中止，提交异步结果前请检查 signal.aborted。
+
+###### Parameters
+
+###### signal
+
+`AbortSignal`
+
+###### Returns
+
+`void` \| `Promise`\<`void`\>
+
+<a id="enableshadows"></a>
+
+##### enableShadows?
+
+```ts
+enableShadows?: boolean;
+```
+
+是否启用实时阴影（默认 false）。
+智慧孪生大屏建议按需开启，并配合静态阴影冻结与 updateShadows。
+
+<a id="shadowmapsize"></a>
+
+##### shadowMapSize?
+
+```ts
+shadowMapSize?: number;
+```
+
+阴影贴图边长，默认 1024，可配 1024 / 2048 / 4096 / 8192。
+
+<a id="pixelratio-1"></a>
+
+##### pixelRatio?
+
+```ts
+pixelRatio?: 1 | 1.5 | 2;
+```
+
+固定渲染像素比，可选 1、1.5、2，默认 1.5。
 
 <a id="antialias"></a>
 
@@ -630,6 +769,36 @@ showAxes?: boolean;
 ```
 
 是否显示坐标轴
+
+<a id="showlighthelper"></a>
+
+##### showLightHelper?
+
+```ts
+showLightHelper?: boolean;
+```
+
+是否显示方向光 Helper（默认 false）
+
+<a id="showshadowhelper"></a>
+
+##### showShadowHelper?
+
+```ts
+showShadowHelper?: boolean;
+```
+
+是否显示阴影相机 Helper（默认 false，需同时 enableShadows）
+
+<a id="showcamerahelper"></a>
+
+##### showCameraHelper?
+
+```ts
+showCameraHelper?: boolean;
+```
+
+是否显示主相机 Helper（默认 false）
 
 <a id="enabledraco"></a>
 
@@ -719,6 +888,17 @@ showStats?: boolean;
 
 是否启用 Stats 性能监测（默认 false）
 
+<a id="showperformancepanel"></a>
+
+##### showPerformancePanel?
+
+```ts
+showPerformancePanel?: boolean;
+```
+
+是否显示性能面板（默认 false）。
+开启后同时显示包围球视锥剔除率等诊断指标。
+
 <a id="mergemeshesbymaterial"></a>
 
 ##### mergeMeshesByMaterial?
@@ -727,4 +907,27 @@ showStats?: boolean;
 mergeMeshesByMaterial?: boolean;
 ```
 
-加载后按材质合并网格（默认 true）。透明网格保持独立。模型带蒙皮或动画时跳过。
+加载后按材质合并网格（默认 true）。
+透明网格保持独立。模型带蒙皮或动画时跳过。
+
+## Type Aliases
+
+<a id="pixelratio"></a>
+
+### PixelRatio
+
+```ts
+type PixelRatio = (typeof PIXEL_RATIO_LEVELS)[number];
+```
+
+## Variables
+
+<a id="pixel_ratio_levels"></a>
+
+### PIXEL\_RATIO\_LEVELS
+
+```ts
+const PIXEL_RATIO_LEVELS: readonly [1, 1.5, 2];
+```
+
+支持的固定渲染像素比。
