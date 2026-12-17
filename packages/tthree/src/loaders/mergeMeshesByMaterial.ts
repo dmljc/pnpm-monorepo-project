@@ -45,15 +45,22 @@ const normalMatrix = new Matrix3();
 
 /** UNSIGNED_SHORT 能索引的最大顶点数（0..65535）。 */
 const MAX_UINT16_VERTICES = 65536;
+// 按时间和新几何数据量双重限制单次工作量，避免每个小批次都等待定时器。
+const SLICE_MS = 8;
+const SLICE_BYTES = 16 * 1024 * 1024;
 
 /**
  * 把同一材质、同一套顶点属性的网格合成一个 Mesh。
  * 透明网格、蒙皮、实例和变形目标保持独立，避免打乱排序或动画。
  *
  * @param root - 待合并的模型根节点
+ * @param onProgress - 已处理候选网格的百分比
  * @returns 合并后的根节点。没有可合并网格时返回原来的根
  */
-export async function mergeMeshesByMaterial(root: Object3D): Promise<Object3D> {
+export async function mergeMeshesByMaterial(
+    root: Object3D,
+    onProgress?: (progress: number) => void,
+): Promise<Object3D> {
     root.updateMatrixWorld(true);
 
     if (containsSkinnedMesh(root)) {
@@ -108,6 +115,7 @@ export async function mergeMeshesByMaterial(root: Object3D): Promise<Object3D> {
         return root;
     }
 
+    onProgress?.(0);
     const sourceMeshCount = countMeshes(kept) + mergeable.length;
     // 顶点会烘焙进根节点的局部空间，新根再套用原来的局部矩阵，避免变换乘两次。
     const rootInverse = root.matrixWorld.clone().invert();
@@ -132,8 +140,12 @@ export async function mergeMeshesByMaterial(root: Object3D): Promise<Object3D> {
         );
     });
 
+    let sliceStart = performance.now();
+    let sliceBytes = 0;
+    let processed = 0;
     for (const members of groups.values()) {
         if (members.length < 2) {
+            processed++;
             kept.push({
                 object: members[0].mesh,
                 matrixWorld: members[0].matrixWorld,
@@ -143,6 +155,7 @@ export async function mergeMeshesByMaterial(root: Object3D): Promise<Object3D> {
 
         // 超过 65536 个顶点就必须用 Uint32 索引，体积会翻倍。按这个上限拆开，索引保持 Uint16。
         for (const chunk of chunkMembers(members)) {
+            processed += chunk.length;
             if (chunk.length < 2) {
                 kept.push({
                     object: chunk[0].mesh,
@@ -173,7 +186,20 @@ export async function mergeMeshesByMaterial(root: Object3D): Promise<Object3D> {
                 if (remaining === 0) releaseGeometry(sourceGeometry);
             }
 
-            await nextFrame();
+            sliceBytes += geometry.index?.array.byteLength ?? 0;
+            for (const attribute of Object.values(geometry.attributes)) {
+                sliceBytes += attribute.array.byteLength;
+            }
+            if (
+                processed < mergeable.length &&
+                (sliceBytes >= SLICE_BYTES ||
+                    performance.now() - sliceStart >= SLICE_MS)
+            ) {
+                onProgress?.(Math.floor((100 * processed) / mergeable.length));
+                await yieldToBrowser();
+                sliceStart = performance.now();
+                sliceBytes = 0;
+            }
         }
     }
 
@@ -195,6 +221,7 @@ export async function mergeMeshesByMaterial(root: Object3D): Promise<Object3D> {
         `[tthree] 按材质合并网格：${sourceMeshCount} -> ${countMeshesIn(mergedRoot)}`,
     );
 
+    onProgress?.(100);
     return mergedRoot;
 }
 
@@ -740,8 +767,7 @@ function releaseGeometry(geometry: BufferGeometry): void {
  *
  * @returns 下一轮宏任务开始时完成的 Promise
  */
-function nextFrame(): Promise<void> {
-    // 每组合并后让出主线程，已释放的旧顶点才有机会被回收。
+function yieldToBrowser(): Promise<void> {
     return new Promise((resolve) => {
         setTimeout(resolve, 0);
     });

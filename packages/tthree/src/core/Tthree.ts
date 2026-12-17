@@ -458,6 +458,13 @@ export class Tthree {
         return this.invalidate();
     }
 
+    /** 请求重绘，在下一次场景及后处理绘制提交后回调一次。销毁时取消。 */
+    public afterNextRender(callback: () => void): this {
+        if (!this.animationManager) throw new Error("请先调用 init()");
+        this.animationManager.afterNextRender(callback);
+        return this;
+    }
+
     /** 直接修改模型、轨迹或告警材质后请求重绘。同一帧内多次调用只绘制一次。 */
     public invalidate(): this {
         this.animationManager?.invalidate();

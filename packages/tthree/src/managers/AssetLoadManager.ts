@@ -65,6 +65,7 @@ export class AssetLoadManager {
             releaseGeometryCpu: this.config.releaseGeometryCpu,
             onLoadStart: this.config.onLoadStart,
             onLoadProgress: this.config.onLoadProgress,
+            onProcessProgress: this.config.onProcessProgress,
             onLoadComplete: this.config.onLoadComplete,
             // 资源错误可能同时导致模型加载失败。对业务只在 loadModel 的 catch 中通知一次。
             mergeMeshesByMaterial: this.config.mergeMeshesByMaterial,

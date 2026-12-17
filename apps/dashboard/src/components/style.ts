@@ -44,6 +44,7 @@ export const loadTrackStyle: CSSProperties = {
 };
 
 export const loadFillStyle: CSSProperties = {
+    transition: "width 150ms ease-out",
     height: "100%",
     background: "#4ade80",
 };

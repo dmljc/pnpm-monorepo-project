@@ -6,6 +6,7 @@ import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { loadBatch } from "./loadBatch";
 import type { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import { LoadingManager, type LoadingProgress } from "./LoadingManager";
+import { notify } from "../utils/notify";
 import { mergeMeshesByMaterial } from "./mergeMeshesByMaterial";
 import { releaseStaticGeometryCpu } from "./releaseStaticGeometryCpu";
 import { disposeObject } from "../utils";
@@ -328,7 +329,17 @@ export class ModelLoader {
                 this.config.mergeMeshesByMaterial !== false &&
                 !gltf.animations.length
             ) {
-                const merged = await mergeMeshesByMaterial(gltf.scene);
+                const merged = await mergeMeshesByMaterial(
+                    gltf.scene,
+                    (progress) => {
+                        if (this.disposed) return;
+                        const { onProcessProgress } = this.config;
+                        if (!onProcessProgress) return;
+                        void notify("onProcessProgress", () =>
+                            onProcessProgress(progress, url),
+                        );
+                    },
+                );
                 if (merged !== gltf.scene) {
                     gltf.scene = merged as GLTF["scene"];
                     gltf.scenes = [gltf.scene];

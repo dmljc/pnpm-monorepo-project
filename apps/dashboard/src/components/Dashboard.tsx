@@ -79,6 +79,21 @@ function sceneBarTopBelowPanel(): number {
     return Math.round(panel.getBoundingClientRect().bottom + SCENE_BAR_GAP_PX);
 }
 
+// 进度条使用阶段权重，资源项和候选网格的百分比不代表整帧已完成。
+const LOAD_STAGE = {
+    resourcesReady: 70,
+    instanceReady: 90,
+    sceneReady: 95,
+    complete: 100,
+} as const;
+
+function loadingLabel(progress: number): string {
+    if (progress < LOAD_STAGE.resourcesReady) return "正在加载资源";
+    if (progress < LOAD_STAGE.instanceReady) return "正在处理模型";
+    if (progress < LOAD_STAGE.sceneReady) return "正在准备场景";
+    return progress === LOAD_STAGE.complete ? "加载完成" : "正在渲染首帧";
+}
+
 const Dashboard: FC = () => {
     const containerRef = useRef<HTMLDivElement>(null);
     const [selection, setSelection] = useState<Selection | null>(() => {
@@ -109,6 +124,13 @@ const Dashboard: FC = () => {
         return () => window.removeEventListener("popstate", onPopState);
     }, []);
 
+    // 等完成状态提交后再计时，避免与隐藏操作被 React 合并。
+    useEffect(() => {
+        if (progress !== LOAD_STAGE.complete) return;
+        const timer = window.setTimeout(() => setProgress(null), 200);
+        return () => window.clearTimeout(timer);
+    }, [progress, selection]);
+
     useLayoutEffect(() => {
         const scene = SCENES.find((item) => item.id === selection);
         const model = MODELS.find((item) => item.id === selection);
@@ -119,42 +141,52 @@ const Dashboard: FC = () => {
         }
 
         let active = true;
+        let lastProgress = 0;
+        // Three.js 可能在解析中发现新的依赖，避免总数变化导致进度回退。
+        const advance = (value: number) => {
+            if (!active || value <= lastProgress) return;
+            lastProgress = value;
+            setProgress(value);
+        };
 
         const app = new Tthree({
             /** 容器元素。 */
             container,
-            /** 固定渲染像素比，默认 1.5。 */
-            pixelRatio: 2,
-            /** 阴影分辨率，默认 `4096`，取值 `1024`、`2048`、`4096`、`8192` */
-            shadows: 4096,
             /** 环境光遮蔽，默认关闭。可用于增强全局光照效果。 */
             gtao: true,
             /** 交互时剔除小型网格，默认关闭。仅对叶网格有效。 */
             interactionCulling: true,
             /** 性能监测，取值 `stats`、`panel`，默认关闭 */
             performance: ["stats", "panel"],
-            /** 模型加载进度。 */
-            onLoadProgress: (loadProgress) => {
-                if (active) setProgress(loadProgress.progress);
+            onLoadProgress: ({ loaded, total }) => {
+                if (total > 0)
+                    advance(
+                        Math.floor(
+                            (LOAD_STAGE.resourcesReady * loaded) / total,
+                        ),
+                    );
             },
-            /** 模型加载完成。 */
-            onLoadComplete: () => {
-                if (active) setProgress(null);
+            onProcessProgress: (percent) => {
+                const { resourcesReady, instanceReady } = LOAD_STAGE;
+                // 网格处理结束后还需创建实例，阶段终点由 onLoadComplete 上报。
+                const span = instanceReady - resourcesReady - 1;
+                advance(resourcesReady + Math.floor((span * percent) / 100));
             },
-            /** 模型加载失败。 */
-            onLoadError: () => {
-                if (active) setProgress(null);
-            },
+            onLoadComplete: () => advance(LOAD_STAGE.instanceReady),
         });
 
         app.init();
         setSceneBarTop(sceneBarTopBelowPanel());
         setProgress(0);
         void app.loadModel((scene ?? model)!.url).then((result) => {
-            if (!active || !result) return;
-            if (model) {
-                app.fitCameraToObject(result.model);
+            if (!active) return;
+            if (!result) {
+                setProgress(null);
+                return;
             }
+            if (model) app.fitCameraToObject(result.model);
+            advance(LOAD_STAGE.sceneReady);
+            app.afterNextRender(() => advance(LOAD_STAGE.complete));
         });
 
         return () => {
@@ -191,9 +223,9 @@ const Dashboard: FC = () => {
                 ))}
             </nav>
             {progress !== null && (
-                <div style={loadOverlayStyle}>
+                <div key={selection} style={loadOverlayStyle}>
                     <div style={loadLabelStyle}>
-                        正在加载 {Math.round(progress)}%
+                        {loadingLabel(progress)} {progress}%
                     </div>
                     <div style={loadTrackStyle}>
                         <div

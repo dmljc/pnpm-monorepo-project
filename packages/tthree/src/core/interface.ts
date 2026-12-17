@@ -34,9 +34,11 @@ export interface ModelOptions {
     releaseGeometryCpu?: boolean;
     /** 开始加载资源 */
     onLoadStart?: (url: string) => void;
-    /** 模型加载进度 */
+    /** Three.js 资源项进度，不含网格优化和绘制 */
     onLoadProgress?: (progress: ModelLoadProgress) => void;
-    /** 模型加载完成 */
+    /** 按材质处理候选网格的进度（0～100），跳过合并时不触发 */
+    onProcessProgress?: (progress: number, url: string) => void;
+    /** 模型实例准备完成，尚未自动入景 */
     onLoadComplete?: () => void;
     /** 加载失败；Tthree 对每次模型加载失败只通知一次 */
     onLoadError?: (url: string, error: Error) => void;

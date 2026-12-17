@@ -1,4 +1,5 @@
 import { INTERACTION_DEFAULTS } from "../config/defaults";
+import { notify } from "../utils/notify";
 import { InteractionBudget } from "../core/InteractionBudget";
 import { watchVisibility } from "./LifecycleManager";
 import type { Scene, PerspectiveCamera } from "three";
@@ -37,6 +38,12 @@ export class AnimationManager {
 
     /** 是否需要在本帧提交绘制 */
     private dirty = true;
+    private readonly afterRender: Array<() => void> = [];
+
+    public afterNextRender(callback: () => void): void {
+        this.afterRender.push(callback);
+        this.invalidate();
+    }
 
     /** 页面恢复可见时的业务同步回调 */
     private readonly onVisibilityResume?: TthreeConfig["onVisibilityResume"];
@@ -250,6 +257,16 @@ export class AnimationManager {
                 this.performancePanel?.endFrame();
             }
             this.stats?.update();
+            if (
+                renderer &&
+                this.afterRender.length &&
+                !renderer.getContext().isContextLost()
+            ) {
+                // 回调里新注册的任务留到下一次绘制。
+                for (const callback of this.afterRender.splice(0)) {
+                    void notify("afterNextRender", callback);
+                }
+            }
         }
         const renderer = this.renderEngine.renderer;
         if (renderer) {
@@ -333,6 +350,7 @@ export class AnimationManager {
      * 释放资源
      */
     public dispose(): void {
+        this.afterRender.length = 0;
         this.clearFrameUpdaters();
         this.performancePanel = undefined;
         this.stats = undefined;
