@@ -33,6 +33,17 @@ export class CameraController {
     /** 控制器实例 */
     public controls: OrbitControls | undefined;
 
+    private initialView?: {
+        position: Vector3;
+        quaternion: PerspectiveCamera["quaternion"];
+        up: Vector3;
+        target?: Vector3;
+        near: number;
+        far: number;
+        fov: number;
+        zoom: number;
+    };
+
     /** 容器尺寸 */
     private containerSize: { width: number; height: number };
 
@@ -54,6 +65,46 @@ export class CameraController {
         this.containerSize = config.containerSize;
         this.enableControls = config.controls !== false;
         this.showCameraHelper = config.showCameraHelper === true;
+    }
+
+    /** 在相机和控制器就绪后保存初始视角，不复制场景子节点。 */
+    public saveInitialView(): void {
+        if (!this.camera) return;
+        const { position, quaternion, up, near, far, fov, zoom } = this.camera;
+        this.initialView = {
+            position: position.clone(),
+            quaternion: quaternion.clone(),
+            up: up.clone(),
+            target: this.controls?.target.clone(),
+            near,
+            far,
+            fov,
+            zoom,
+        };
+    }
+
+    /** 恢复取景前的投影和姿态，保留 resize 更新后的 aspect。 */
+    public resetView(): void {
+        const { camera, controls, initialView: view } = this;
+        if (!camera || !view) return;
+        if (controls && view.target) {
+            // 清空上一次拖动残留的阻尼，避免重置后继续漂移。
+            const damping = controls.enableDamping;
+            controls.enableDamping = false;
+            controls.update();
+            controls.enableDamping = damping;
+            controls.target.copy(view.target);
+        }
+        camera.position.copy(view.position);
+        camera.quaternion.copy(view.quaternion);
+        camera.up.copy(view.up);
+        camera.near = view.near;
+        camera.far = view.far;
+        camera.fov = view.fov;
+        camera.zoom = view.zoom;
+        camera.updateProjectionMatrix();
+        camera.updateMatrixWorld();
+        this.update();
     }
 
     /** 调整相机和控制器目标，使指定对象进入视野。 */
@@ -193,6 +244,7 @@ export class CameraController {
             this.cameraHelper.dispose();
             this.cameraHelper = undefined;
         }
+        this.initialView = undefined;
         this.camera = undefined;
     }
 }

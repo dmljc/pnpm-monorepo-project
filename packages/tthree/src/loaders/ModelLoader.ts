@@ -75,6 +75,8 @@ export interface ModelLoadProgress {
     progress: number;
 }
 
+type TaskProgress = (stage: "loading" | "processing", percent: number) => void;
+
 /**
  * 模型加载配置选项
  */
@@ -161,7 +163,13 @@ export class ModelLoader {
 
     /** 已加载的模型缓存 */
     private readonly cache = new Map<string, ModelTemplate>();
-    private readonly pending = new Map<string, Promise<ModelTemplate>>();
+    private readonly pending = new Map<
+        string,
+        {
+            promise: Promise<ModelTemplate>;
+            listeners: Set<TaskProgress>;
+        }
+    >();
     private readonly instances = new Set<() => void>();
     private readonly lifetime = new AbortController();
     private get disposed() {
@@ -235,6 +243,7 @@ export class ModelLoader {
      *
      * @param url - 模型文件的 URL
      * @param useCache - 是否使用缓存，默认 `true`
+     * @param onProgress - 主文件下载与网格处理阶段进度（百分比）
      * @returns 加载结果
      *
      * @example
@@ -246,6 +255,7 @@ export class ModelLoader {
     public async loadModel(
         url: string,
         useCache: boolean = true,
+        onProgress?: TaskProgress,
     ): Promise<ModelLoadResult> {
         this.checkActive();
         if (useCache) {
@@ -256,11 +266,23 @@ export class ModelLoader {
         const owner = !task;
         let template: ModelTemplate | undefined;
         if (!task) {
-            task = this.startTask(url);
+            const listeners = new Set<TaskProgress>();
+            task = {
+                listeners,
+                promise: this.startTask(url, (stage, percent) => {
+                    if (this.disposed) return;
+                    for (const listener of listeners) {
+                        void notify("modelProgress", () =>
+                            listener(stage, percent),
+                        );
+                    }
+                }),
+            };
             if (useCache) this.pending.set(url, task);
         }
+        if (onProgress) task.listeners.add(onProgress);
         try {
-            template = await task;
+            template = await task.promise;
             this.checkActive();
             const result = this.instantiate(template);
             if (useCache && this.pending.get(url) === task) {
@@ -277,6 +299,7 @@ export class ModelLoader {
                 throw error;
             }
         } finally {
+            if (onProgress) task.listeners.delete(onProgress);
             if (this.pending.get(url) === task) this.pending.delete(url);
             // 同一任务的其他等待者也必须先拿到实例，避免回调清缓存时提前销毁。
             if (owner && template) {
@@ -292,12 +315,15 @@ export class ModelLoader {
     }
 
     /** 立即结束调用方的等待；底层无法中止的解析返回后仍由 loadTemplate 回收。 */
-    private startTask(url: string): Promise<ModelTemplate> {
+    private startTask(
+        url: string,
+        report: TaskProgress,
+    ): Promise<ModelTemplate> {
         const { signal } = this.lifetime;
         return new Promise((resolve, reject) => {
             const abort = () => reject(signal.reason);
             signal.addEventListener("abort", abort, { once: true });
-            this.loadTemplate(url).then(
+            this.loadTemplate(url, report).then(
                 (template) => {
                     signal.removeEventListener("abort", abort);
                     if (signal.aborted) template.release();
@@ -311,15 +337,22 @@ export class ModelLoader {
         });
     }
 
-    private async loadTemplate(url: string): Promise<ModelTemplate> {
+    private async loadTemplate(
+        url: string,
+        report: TaskProgress,
+    ): Promise<ModelTemplate> {
         await this.dracoReady;
         this.checkActive();
         let bytes = 0;
         const gltf = await this.gltfLoader.loadAsync(url, (event) => {
-            if (event.lengthComputable && event.total > 0) bytes = event.total;
+            if (event.lengthComputable && event.total > 0) {
+                bytes = event.total;
+                report("loading", Math.min(100, (100 * event.loaded) / bytes));
+            }
         });
         try {
             this.checkActive();
+            report("processing", 0);
             const resources = modelResources(url, bytes, gltf);
             releaseLoadedGltf(gltf);
             // 先让浏览器回收原始缓冲，再分配合并后的网格。
@@ -333,6 +366,7 @@ export class ModelLoader {
                     gltf.scene,
                     (progress) => {
                         if (this.disposed) return;
+                        report("processing", progress);
                         const { onProcessProgress } = this.config;
                         if (!onProcessProgress) return;
                         void notify("onProcessProgress", () =>

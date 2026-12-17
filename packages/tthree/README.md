@@ -26,6 +26,12 @@ pnpm add -D @types/three@^0.187.0
 
 页面上的加载进度由 `onLoadProgress` 交给调用方绘制。
 
+## 开发阶段的兼容性原则
+
+`tthree` 尚未在业务项目中投入使用。现阶段设计或重构 API 时，优先考虑接口的一致性、易用性和可维护性，无需考虑对现有业务项目的影响。
+
+可以直接修改或删除旧接口，不必为向后兼容保留旧参数、别名或过渡逻辑。接口变更时，同步更新仓库内的示例和文档。
+
 ## 配置设计原则
 
 新增或修改公开配置时，`Tthree` 和独立加载器遵循以下约定：
@@ -41,12 +47,15 @@ pnpm add -D @types/three@^0.187.0
 
 ### 基础使用
 
+业务侧负责显式初始化。请在容器挂载后调用 `app.init()`，再加载模型、添加网格或注册帧回调。`app.start()` 仅用于恢复 `app.stop()` 暂停的渲染循环，不能替代 `init()`。详见[应用生命周期](./docs/guide/getting-started.md#应用生命周期)。
+
 ```typescript
 import { Tthree } from "tthree";
 
-const app = new Tthree({
-    container: document.getElementById("app"),
-});
+const container = document.getElementById("app");
+if (!container) throw new Error("未找到画布容器");
+
+const app = new Tthree({ container });
 
 // init 内部会自动启动渲染循环
 app.init();
@@ -54,8 +63,8 @@ app.init();
 // 加载模型
 await app.loadModel("/models/scene.glb");
 
-// 清理
-app.dispose();
+// 在组件卸载或页面不再使用场景时调用：
+// app.dispose();
 ```
 
 ## 项目结构

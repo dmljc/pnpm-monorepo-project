@@ -71,6 +71,7 @@ export class SceneManager {
 
     /** 已加载内容的包围盒，加载后用来摆一次阴影 */
     private contentBox: Box3 | undefined;
+    private readonly shadowRoots = new WeakSet<Object3D>();
 
     /** 方向光 Helper */
     private lightHelper: DirectionalLightHelper | undefined;
@@ -250,6 +251,7 @@ export class SceneManager {
     public noteShadowContent(...roots: Object3D[]): void {
         const box = new Box3();
         for (const root of roots) {
+            this.shadowRoots.add(root);
             root.updateWorldMatrix(true, false);
             box.expandByObject(root);
         }
@@ -294,6 +296,19 @@ export class SceneManager {
         }
 
         this.scene.remove(mesh);
+        this.refreshShadowContent();
+    }
+
+    /** 移除内容后重新计算阴影范围，不计入灯光和辅助线。 */
+    public refreshShadowContent(): void {
+        if (!this.scene) return;
+        this.contentBox = undefined;
+        const remaining: Object3D[] = [];
+        this.scene.traverse((object) => {
+            if (this.shadowRoots.has(object)) remaining.push(object);
+        });
+        this.noteShadowContent(...remaining);
+        this.updateShadows();
     }
 
     /**

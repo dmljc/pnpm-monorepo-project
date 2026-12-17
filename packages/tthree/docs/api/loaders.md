@@ -96,16 +96,16 @@ const modelLoader = new ModelLoader({
 
 #### 方法
 
-| 名称                             | 说明                                   | 参数                               | 返回值                                             |
-| -------------------------------- | -------------------------------------- | ---------------------------------- | -------------------------------------------------- |
-| loadModel {#loadmodel}           | 加载单个 GLTF/GLB 模型                 | url: string, useCache?: boolean    | `Promise<[ModelLoadResult](#modelloadresult)>`     |
-| loadModels {#loadmodels}         | 批量加载多个模型                       | urls: string[], useCache?: boolean | `Promise<[ModelLoadResult](#modelloadresult)[]>`   |
-| getCachedModel {#getcachedmodel} | 从缓存中获取模型                       | url: string                        | `[ModelLoadResult](#modelloadresult) ｜ undefined` |
-| clearCache {#clearcache}         | 清除缓存引用，不影响已返回的模型实例。 | url: string                        | boolean                                            |
-| clearAllCache {#clearallcache}   | 清除全部缓存引用。                     | -                                  | void                                               |
-| getCacheSize {#getcachesize}     | 获取缓存的模型数量                     | -                                  | number                                             |
-| getCachedUrls {#getcachedurls}   | 获取缓存的所有模型 URL                 | -                                  | string[]                                           |
-| dispose {#dispose-2}             | 释放模型加载器占用的资源               | -                                  | void                                               |
+| 名称                             | 说明                                   | 参数                                                       | 返回值                                             |
+| -------------------------------- | -------------------------------------- | ---------------------------------------------------------- | -------------------------------------------------- |
+| loadModel {#loadmodel}           | 加载单个 GLTF/GLB 模型                 | url: string, useCache?: boolean, onProgress?: TaskProgress | `Promise<[ModelLoadResult](#modelloadresult)>`     |
+| loadModels {#loadmodels}         | 批量加载多个模型                       | urls: string[], useCache?: boolean                         | `Promise<[ModelLoadResult](#modelloadresult)[]>`   |
+| getCachedModel {#getcachedmodel} | 从缓存中获取模型                       | url: string                                                | `[ModelLoadResult](#modelloadresult) ｜ undefined` |
+| clearCache {#clearcache}         | 清除缓存引用，不影响已返回的模型实例。 | url: string                                                | boolean                                            |
+| clearAllCache {#clearallcache}   | 清除全部缓存引用。                     | -                                                          | void                                               |
+| getCacheSize {#getcachesize}     | 获取缓存的模型数量                     | -                                                          | number                                             |
+| getCachedUrls {#getcachedurls}   | 获取缓存的所有模型 URL                 | -                                                          | string[]                                           |
+| dispose {#dispose-2}             | 释放模型加载器占用的资源               | -                                                          | void                                               |
 
 ##### 代码演示
 

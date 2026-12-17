@@ -7,6 +7,9 @@ export type {
     DracoConfig,
     EnvironmentConfig,
     ModelOptions,
+    LoadModelOptions,
+    LoadStage,
+    LoadProgress,
 } from "./core/interface";
 export {
     HELPERS,

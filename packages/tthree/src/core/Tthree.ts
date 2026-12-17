@@ -4,7 +4,8 @@ import type Stats from "three/addons/libs/stats.module.js";
 import { RenderEngine } from "./RenderEngine";
 import { SceneManager } from "./SceneManager";
 import { CameraController } from "./CameraController";
-import type { TthreeConfig } from "./interface";
+import { LoadProgressTracker } from "../loaders/LoadProgressTracker";
+import type { LoadModelOptions, TthreeConfig } from "./interface";
 import type { ModelLoadResult } from "../loaders/ModelLoader";
 import { LifecycleManager } from "../managers/LifecycleManager";
 import { ResizeManager } from "../managers/ResizeManager";
@@ -113,11 +114,11 @@ export class Tthree {
     /** 挂载容器 */
     private container: HTMLElement;
 
-    /** 初始化配置缓存（用于延迟初始化） */
+    /** 显式初始化时使用的配置 */
     private readonly initOptions: TthreeConfig;
 
     /**
-     * 创建 Tthree 实例
+     * 创建 Tthree 实例。构造函数不启动渲染，容器挂载后请显式调用 init()。
      *
      * @param config - 应用配置选项
      */
@@ -174,12 +175,12 @@ export class Tthree {
     /**
      * 初始化应用
      *
-     * 创建场景、相机、渲染器与控制器，启用尺寸自适应并启动渲染循环。
+     * 请在容器挂载后主动调用，创建场景、相机、渲染器与控制器并启动渲染循环。重复调用不会重新初始化；暂停后请用 start() 恢复。
      *
      * @returns this，支持链式调用
      */
     public init(): this {
-        if (this.lifecycleManager.isInitialized()) {
+        if (this.isInitialized) {
             return this;
         }
 
@@ -211,6 +212,8 @@ export class Tthree {
             this.cameraController.mountCameraHelper(this.scene);
         }
 
+        this.cameraController.saveInitialView();
+
         // 启用尺寸自适应
         this.setupAutoResize();
 
@@ -234,7 +237,7 @@ export class Tthree {
         );
 
         // 启动渲染循环
-        this.animate();
+        this.animationManager.start();
 
         return this;
     }
@@ -275,6 +278,18 @@ export class Tthree {
         return this.cameraController?.controls;
     }
 
+    private requireInitialized(): AnimationManager {
+        if (!this.isInitialized || !this.animationManager) {
+            throw new Error("Tthree 未初始化，请先调用 app.init()");
+        }
+        return this.animationManager;
+    }
+
+    /** 应用是否已初始化。stop() 不销毁场景，dispose() 后恢复为 false。 */
+    public get isInitialized(): boolean {
+        return this.lifecycleManager.isInitialized();
+    }
+
     /**
      * 获取应用运行状态
      *
@@ -296,7 +311,7 @@ export class Tthree {
     /**
      * 向场景添加网格对象
      *
-     * 未初始化时会自动调用 {@link Tthree.init}。
+     * 使用前请先调用 {@link Tthree.init}。
      *
      * @param mesh - 要添加的网格对象
      * @example
@@ -304,17 +319,23 @@ export class Tthree {
      * const app = new Tthree({
      *   container: el
      * });
+     * app.init();
      *
      * // 添加网格
      * app.addMesh(mesh);
      * ```
      */
     public addMesh(mesh: Mesh): void {
-        if (!this.lifecycleManager.isInitialized()) {
-            this.init();
-        }
-
+        this.requireInitialized();
         this.sceneManager.addMesh(mesh);
+    }
+
+    /** 移除 addMesh 添加的网格。几何、材质和纹理由调用方管理，可重新添加。 */
+    public removeMesh(mesh: Mesh): boolean {
+        if (!this.scene || mesh.parent !== this.scene) return false;
+        this.sceneManager.removeMesh(mesh);
+        this.invalidate();
+        return true;
     }
 
     /**
@@ -344,6 +365,10 @@ export class Tthree {
             this.assetLoadManager = new AssetLoadManager(
                 this.initOptions,
                 () => this.scene,
+                () => {
+                    this.sceneManager.refreshShadowContent();
+                    this.invalidate();
+                },
             );
         }
         return this.assetLoadManager;
@@ -352,44 +377,61 @@ export class Tthree {
     /**
      * 加载 GLTF/GLB 模型
      *
-     * 未初始化时会自动 init；内置错误处理，失败返回 null。
+     * 请先调用 init()，否则 Promise 将被拒绝。模型加载失败时返回 null。
      *
      * @param url - 模型文件 URL
-     * @param autoAddToScene - 是否自动添加到场景，默认 `true`
-     * @returns 加载结果，失败时返回 null
+     * @param options - 单次加载配置，兼容原布尔参数（是否自动入景）。
+     * @returns 实例准备好并按需入景后返回，不等待绘制；失败时返回 null。
      * @example
      * ```typescript
-     * // 基础使用（无需 try-catch）
      * const app = new Tthree({ container: el });
      * app.init();
-     * await app.loadModel('/models/character.glb');
-     *
-     * // 带错误处理
-     * const app = new Tthree({
-     *   container: el,
-     *   onLoadError: (url, error) => {
-     *     console.error('加载失败:', url, error);
-     *   }
+     * await app.loadModel('/models/character.glb', {
+     *     fitCamera: true,
+     *     onProgress: ({ stage, progress }) => console.log(stage, progress),
      * });
-     * await app.loadModel('/models/character.glb');
      * ```
      */
     public async loadModel(
         url: string,
-        autoAddToScene: boolean = true,
+        options: boolean | LoadModelOptions = true,
     ): Promise<ModelLoadResult | null> {
-        // 确保已初始化
-        if (!this.lifecycleManager.isInitialized()) {
-            this.init();
-        }
-
+        this.requireInitialized();
+        const config =
+            typeof options === "boolean"
+                ? { autoAddToScene: options }
+                : options;
+        const { autoAddToScene = true, fitCamera, padding } = config;
         const manager = this.getAssetLoadManager();
-        const result = await manager.loadModel(url, autoAddToScene);
-        if (manager !== this.assetLoadManager) return null;
-        if (result && autoAddToScene) {
-            this.monitors.panel?.trackModel(result);
-            this.sceneManager.noteShadowContent(result.model);
-            this.invalidate();
+        const tracker =
+            config.onProgress || config.onError
+                ? new LoadProgressTracker(
+                      url,
+                      config,
+                      () => manager === this.assetLoadManager,
+                  )
+                : undefined;
+        tracker?.enter("loading");
+        const result = await manager.loadModel(url, autoAddToScene, tracker);
+        if (
+            !result ||
+            manager !== this.assetLoadManager ||
+            !manager.hasModel(result.model)
+        )
+            return null;
+        if (!autoAddToScene) {
+            tracker?.enter("complete");
+            return result;
+        }
+        this.monitors.panel?.trackModel(result);
+        this.sceneManager.noteShadowContent(result.model);
+        if (fitCamera) this.fitCameraToObject(result.model, padding);
+        this.invalidate();
+        if (config.onProgress && tracker) {
+            this.afterNextRender(() => {
+                if (manager.hasModel(result.model)) tracker.enter("complete");
+            });
+            tracker.enter("rendering");
         }
         return result;
     }
@@ -397,7 +439,7 @@ export class Tthree {
     /**
      * 批量加载多个模型
      *
-     * 部分失败不影响其余模型；成功项可按需自动入景。
+     * 请先调用 init()，否则 Promise 将被拒绝。部分失败不影响其余模型；成功项可按需自动入景。
      *
      * @param urls - 模型文件 URL 数组
      * @param autoAddToScene - 是否自动添加到场景，默认 `true`
@@ -420,13 +462,10 @@ export class Tthree {
         urls: string[],
         autoAddToScene: boolean = true,
     ): Promise<ModelLoadResult[]> {
-        // 确保已初始化
-        if (!this.lifecycleManager.isInitialized()) {
-            this.init();
-        }
-
+        this.requireInitialized();
         const manager = this.getAssetLoadManager();
-        const results = await manager.loadModels(urls, autoAddToScene);
+        const loaded = await manager.loadModels(urls, autoAddToScene);
+        const results = loaded.filter(({ model }) => manager.hasModel(model));
         if (manager !== this.assetLoadManager) return [];
         if (autoAddToScene && results.length) {
             for (const result of results)
@@ -440,16 +479,28 @@ export class Tthree {
     }
 
     /**
-     * 启动渲染循环（内部方法）
-     *
-     * @remarks
-     * 外部调用请使用 {@link Tthree.init}，该方法会在初始化完成后自动启动渲染循环。
+     * 移除本应用加载的实例，接受加载结果或其 model 根节点。重复移除返回 false。
+     * 同一 URL 的最后一个实例移除后释放模板缓存，不影响其他实例。
      */
-    private animate(): void {
-        if (!this.animationManager) {
-            throw new Error("动画管理器未初始化");
-        }
-        this.animationManager.start();
+    public removeModel(target: ModelLoadResult | Object3D): boolean {
+        return this.assetLoadManager?.removeModel(target) ?? false;
+    }
+
+    /** 清理当前场景内已加载的模型，返回移除数量。保留自定义网格和未入景的预加载实例，不取消在途请求。 */
+    public clearModels(): number {
+        return this.assetLoadManager?.clearModels() ?? 0;
+    }
+
+    /** 恢复初始化时的相机视角及控制器目标，保留当前容器的宽高比。 */
+    public resetCamera(): this {
+        this.cameraController.resetView();
+        return this.invalidate();
+    }
+
+    /** 在 stop() 后恢复绘制，保留场景和帧回调。首次启动请调用 init()。 */
+    public start(): this {
+        this.requireInitialized().start();
+        return this;
     }
 
     /** 设置固定渲染像素比并请求重绘，无需重建场景。 */
@@ -458,10 +509,13 @@ export class Tthree {
         return this.invalidate();
     }
 
-    /** 请求重绘，在下一次场景及后处理绘制提交后回调一次。销毁时取消。 */
+    /**
+     * 请求重绘，在下一次场景及后处理绘制提交后回调一次。销毁时取消。
+     *
+     * 请先调用 init()，未初始化时抛出错误。暂停期间注册的回调将在恢复绘制后执行。
+     */
     public afterNextRender(callback: () => void): this {
-        if (!this.animationManager) throw new Error("请先调用 init()");
-        this.animationManager.afterNextRender(callback);
+        this.requireInitialized().afterNextRender(callback);
         return this;
     }
 
@@ -500,16 +554,13 @@ export class Tthree {
     /**
      * 注册帧更新回调
      *
-     * 动画结束后应移除；画面未变时可返回 false 跳过绘制。
+     * 请先调用 init()，未初始化时抛出错误。动画结束后应移除回调；画面未变时可返回 false 跳过绘制。
      *
      * @param updater - 每帧回调，参数为 (deltaTime, elapsedTime)
      * @returns this，支持链式调用
      */
     public addFrameUpdater(updater: (dt: number, t: number) => unknown): this {
-        if (!this.animationManager) {
-            throw new Error("动画管理器未初始化，请先调用 init()");
-        }
-        this.animationManager.addFrameUpdater(updater);
+        this.requireInitialized().addFrameUpdater(updater);
         return this;
     }
 

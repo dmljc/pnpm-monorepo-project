@@ -25,6 +25,33 @@ export interface EnvironmentConfig {
     background?: boolean;
 }
 
+/** 单次模型加载阶段；未自动入景时跳过 rendering。 */
+export type LoadStage =
+    "loading" | "processing" | "preparing" | "rendering" | "complete" | "error";
+
+export interface LoadProgress {
+    url: string;
+    stage: LoadStage;
+    /** 按阶段加权的整体进度，0～100，不代表剩余时间。 */
+    progress: number;
+    /** 可测量时提供阶段百分比；下载阶段仅统计主文件。 */
+    stageProgress?: number;
+    error?: Error;
+}
+
+export interface LoadModelOptions {
+    /** 默认自动入景。关闭时实例准备好即完成，且不调整相机。 */
+    autoAddToScene?: boolean;
+    /** 入景后自动适配相机，默认关闭。 */
+    fitCamera?: boolean;
+    /** 相机适配边距系数。 */
+    padding?: number;
+    /** 单次加载进度；自动入景时 complete 在首帧绘制提交后发出。 */
+    onProgress?: (event: LoadProgress) => void;
+    /** 单次加载失败通知。 */
+    onError?: (error: Error) => void;
+}
+
 export interface ModelOptions {
     /** Draco 解码配置，默认关闭 */
     draco?: DracoConfig;
