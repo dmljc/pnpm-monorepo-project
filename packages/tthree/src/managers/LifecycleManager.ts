@@ -70,7 +70,7 @@ export class LifecycleManager {
  *
  * @param doc - 关联文档
  * @param invalidate - 请求重绘的回调
- * @param onResume - 页面恢复时的业务同步（可选）
+ * @param onResume - 页面恢复时的业务同步
  * @returns 取消监听的函数
  */
 export function watchVisibility(

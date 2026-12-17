@@ -15,7 +15,7 @@ import {
     type DirectionalLight,
     type Object3D,
 } from "three";
-import { SCENE_DEFAULTS } from "../config/constants";
+import { SCENE_DEFAULTS } from "../config/defaults";
 
 /**
  * 让网格接收阴影。不透明网格同时投射阴影。

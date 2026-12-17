@@ -11,107 +11,68 @@ import {
     Object3D,
     Points,
     Line,
+    SkinnedMesh,
 } from "three";
-
-/** 材质中可能包含纹理的属性键名 */
-const MATERIAL_TEXTURE_KEYS = [
-    "map",
-    "lightMap",
-    "bumpMap",
-    "normalMap",
-    "specularMap",
-    "roughnessMap",
-    "metalnessMap",
-    "alphaMap",
-    "envMap",
-    "emissiveMap",
-    "aoMap",
-    "displacementMap",
-] as const;
 
 /** 具有 dispose 方法的对象 */
 interface Disposable {
     dispose(): void;
 }
 
-/**
- * 释放材质上的纹理资源
- *
- * @param material - 材质实例
- */
-export function disposeMaterialTextures(material: Material): void {
-    if (!material) return;
+/** 同一次清理中，共享的几何、材质和纹理只释放一次。 */
+function release(resource: Disposable, seen: Set<Disposable>) {
+    if (seen.has(resource)) return;
+    seen.add(resource);
+    resource.dispose();
+}
 
-    // 使用类型收束处理材质属性
-    const m = material as unknown as Record<string, unknown>;
-
-    for (const key of MATERIAL_TEXTURE_KEYS) {
-        const texture = m[key];
-        if (texture instanceof Texture) {
-            texture.dispose();
-        }
+export function disposeMaterialTextures(
+    material: Material,
+    seen = new Set<Disposable>(),
+): void {
+    for (const value of Object.values(material)) {
+        if (value instanceof Texture) release(value, seen);
     }
 }
 
-/**
- * 释放材质资源（含其上的纹理）
- *
- * @param material - 材质或材质数组
- */
 export function disposeMaterial(
     material: Material | Material[] | undefined,
+    seen = new Set<Disposable>(),
 ): void {
     if (!material) return;
-
-    if (Array.isArray(material)) {
-        material.forEach((m) => disposeMaterial(m));
-        return;
-    }
-
-    disposeMaterialTextures(material);
-    material.dispose();
-}
-
-/**
- * 释放几何体资源
- *
- * @param geometry - 几何体
- */
-export function disposeGeometry(geometry: BufferGeometry | undefined): void {
-    if (geometry) {
-        geometry.dispose();
+    for (const item of Array.isArray(material) ? material : [material]) {
+        if (seen.has(item)) continue;
+        disposeMaterialTextures(item, seen);
+        release(item, seen);
     }
 }
 
-/**
- * 递归释放 Object3D 及其子对象的资源（几何、材质、纹理）
- *
- * @param object - 要释放的对象
- */
-export function disposeObject(object: Object3D): void {
-    if (!object) return;
+export function disposeGeometry(
+    geometry: BufferGeometry | undefined,
+    seen = new Set<Disposable>(),
+): void {
+    if (geometry) release(geometry, seen);
+}
 
-    // 递归处理子对象
-    // 注意：需要先克隆数组或从后往前遍历，因为 remove 会改变 children 长度
-    for (let i = object.children.length - 1; i >= 0; i--) {
-        const child = object.children[i];
-        disposeObject(child);
+/** 支持多场景 glTF，共享一份资源去重记录。 */
+export function disposeObject(root: Object3D | Object3D[]): void {
+    const seen = new Set<Disposable>();
+    function visit(object: Object3D) {
+        for (let i = object.children.length - 1; i >= 0; i--)
+            visit(object.children[i]);
+        if (
+            object instanceof Mesh ||
+            object instanceof Points ||
+            object instanceof Line
+        ) {
+            disposeGeometry(object.geometry, seen);
+            disposeMaterial(object.material, seen);
+        }
+        if (object instanceof SkinnedMesh && object.skeleton)
+            release(object.skeleton, seen);
+        if (thisIsDisposable(object)) release(object, seen);
     }
-
-    // 处理 Mesh, Points, Line 等具有几何体和材质的对象
-    if (
-        object instanceof Mesh ||
-        object instanceof Points ||
-        object instanceof Line
-    ) {
-        disposeGeometry(object.geometry);
-        disposeMaterial(object.material);
-    }
-
-    // 处理具有 dispose 方法的对象（如 Controls, Helpers）
-    if (thisIsDisposable(object)) {
-        object.dispose();
-    }
+    for (const object of Array.isArray(root) ? root : [root]) visit(object);
 }
 
 /**

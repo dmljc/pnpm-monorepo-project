@@ -87,11 +87,7 @@ export function releaseStaticGeometryCpu(root: Object3D): void {
         }
         if (targets.length === 0) return;
 
-        // 第一帧先关掉裁剪，保证视锥外的网格也会上传，CPU 副本才能马上丢掉。
-        const wasCulled = host.frustumCulled;
-        host.frustumCulled = false;
-        let pending = targets.length;
-
+        // 保持视锥裁剪。仅在网格真正进入视野并上传后释放 CPU 数据。
         for (const target of targets) {
             scheduled.add(target);
             const previous = target.onUploadCallback;
@@ -106,9 +102,6 @@ export function releaseStaticGeometryCpu(root: Object3D): void {
                     target.array = new ArrayType(0);
                     noteFreed(array.byteLength);
                 }
-                pending -= 1;
-                // 这个网格的属性都已上传，恢复原来的视锥裁剪。
-                if (pending === 0) host.frustumCulled = wasCulled;
             });
         }
     });

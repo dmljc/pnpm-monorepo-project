@@ -1,6 +1,13 @@
-import { CameraHelper, PerspectiveCamera, Scene } from "three";
+import {
+    Box3,
+    Vector3,
+    type Object3D,
+    CameraHelper,
+    PerspectiveCamera,
+    Scene,
+} from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { CAMERA_DEFAULTS, CONTROLS_DEFAULTS } from "../config/constants";
+import { CAMERA_DEFAULTS, CONTROLS_DEFAULTS } from "../config/defaults";
 
 /**
  * 相机控制器配置
@@ -8,9 +15,9 @@ import { CAMERA_DEFAULTS, CONTROLS_DEFAULTS } from "../config/constants";
 export interface CameraControllerConfig {
     /** 容器尺寸 */
     containerSize: { width: number; height: number };
-    /** 是否启用控制器 */
+    /** 是否启用控制器，默认 `true` */
     controls?: boolean;
-    /** 是否显示主相机 Helper */
+    /** 是否显示主相机 Helper，默认 `false` */
     showCameraHelper?: boolean;
 }
 
@@ -29,10 +36,10 @@ export class CameraController {
     /** 容器尺寸 */
     private containerSize: { width: number; height: number };
 
-    /** 是否启用控制器 */
+    /** 是否启用控制器，默认 `true` */
     private enableControls: boolean;
 
-    /** 是否显示主相机 Helper */
+    /** 是否显示主相机 Helper，默认 `false` */
     private readonly showCameraHelper: boolean;
 
     /** 主相机 Helper */
@@ -47,6 +54,38 @@ export class CameraController {
         this.containerSize = config.containerSize;
         this.enableControls = config.controls !== false;
         this.showCameraHelper = config.showCameraHelper === true;
+    }
+
+    /** 调整相机和控制器目标，使指定对象进入视野。 */
+    public fitToObject(object: Object3D, padding: number): void {
+        const camera = this.camera;
+        if (!camera) return;
+
+        object.updateWorldMatrix(true, true);
+        const bounds = new Box3().setFromObject(object);
+        if (bounds.isEmpty()) return;
+
+        const center = bounds.getCenter(new Vector3());
+        const size = bounds.getSize(new Vector3());
+        const radius =
+            Math.max(size.length() * 0.5, 0.01) * Math.max(padding, 1);
+        const halfFov = (camera.fov * Math.PI) / 360;
+        const distance = radius / Math.sin(halfFov);
+
+        camera.position.set(
+            center.x + distance * 0.45,
+            center.y + distance * 0.3,
+            center.z + distance,
+        );
+        camera.near = Math.max(distance / 1000, 0.001);
+        camera.far = Math.max(distance * 10, camera.near + 1);
+        camera.lookAt(center);
+        camera.updateProjectionMatrix();
+
+        if (this.controls) {
+            this.controls.target.copy(center);
+            this.controls.update();
+        }
     }
 
     /**

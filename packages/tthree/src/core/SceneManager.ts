@@ -1,3 +1,4 @@
+import { validateLevel } from "../config/validators";
 import {
     Scene,
     Color,
@@ -17,8 +18,7 @@ import {
     SCENE_DEFAULTS,
     GRID_DEFAULTS,
     AXES_DEFAULTS,
-    SHADOW_MAP_SIZE_LEVELS,
-} from "../config/constants";
+} from "../config/defaults";
 import {
     disposeObject,
     enableObjectShadows,
@@ -85,11 +85,7 @@ export class SceneManager {
      */
     constructor(config: SceneManagerConfig = {}) {
         const { shadows = SCENE_DEFAULTS.SHADOW.mapSize } = config;
-        if (!SHADOW_MAP_SIZE_LEVELS.some((size) => size === shadows)) {
-            throw new RangeError(
-                `shadows 必须为 ${SHADOW_MAP_SIZE_LEVELS.join("、")}`,
-            );
-        }
+        validateLevel("shadows", shadows);
         this.config = { ...config, shadows };
     }
 

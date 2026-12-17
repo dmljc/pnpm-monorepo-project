@@ -26,7 +26,7 @@ export interface LoadingManagerConfig {
     onLoad?: () => void;
     /** 加载错误回调 */
     onError?: (url: string, error?: Error) => void;
-    /** URL 修改器（用于路径转换） */
+    /** URL 修改器，用于路径转换 */
     urlModifier?: (url: string) => string;
 }
 

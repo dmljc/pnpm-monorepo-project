@@ -23,7 +23,7 @@
 ```typescript
 /**
  * @param 参数名 - 参数描述
- * @param 参数名 类型 - 参数描述（可选类型说明）
+ * @param 参数名 类型 - 参数描述
  */
 ```
 
@@ -35,7 +35,7 @@
  *
  * @param a - 第一个数字
  * @param b - 第二个数字
- * @param precision number - 小数精度（可选）
+ * @param precision - 小数精度
  */
 function add(a: number, b: number, precision?: number): number {
     return Number((a + b).toFixed(precision || 2));
@@ -56,8 +56,8 @@ function add(a: number, b: number, precision?: number): number {
 第二个数字
 
 ###### precision
-`number` (可选)
-小数精度（可选）
+`number`
+小数精度
 ```
 
 ---

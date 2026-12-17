@@ -1,4 +1,4 @@
-import { INTERACTION_DEFAULTS } from "../config/constants";
+import { INTERACTION_DEFAULTS } from "../config/defaults";
 import { InteractionBudget } from "../core/InteractionBudget";
 import { watchVisibility } from "./LifecycleManager";
 import type { Scene, PerspectiveCamera } from "three";
@@ -96,7 +96,7 @@ export class AnimationManager {
      * @param cameraController - 相机控制器实例
      * @param getScene - 获取场景的函数
      * @param getCamera - 获取相机的函数
-     * @param stats - Stats 实例（可选）
+     * @param stats - Stats 实例
      * @param options - 页面恢复同步回调
      */
     constructor(

@@ -1,7 +1,9 @@
-import { DEFAULT_DRACO_PATH } from "../config/constants";
+import { DEFAULT_DRACO_PATH } from "../config/defaults";
 import type { ModelOptions } from "../core/interface";
 import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
-import { Group, Object3D } from "three";
+import { Group, Object3D, SkinnedMesh, InstancedMesh } from "three";
+import { clone } from "three/addons/utils/SkeletonUtils.js";
+import { loadBatch } from "./loadBatch";
 import type { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import { LoadingManager, type LoadingProgress } from "./LoadingManager";
 import { mergeMeshesByMaterial } from "./mergeMeshesByMaterial";
@@ -81,16 +83,33 @@ export type ModelLoaderConfig = ModelOptions;
  * 模型加载结果
  */
 export interface ModelLoadResult {
+    /** 从场景移除实例并释放其引用。共享资源在最后一个引用释放后销毁。 */
+    dispose(): void;
     /** 主文件及外部资源清单 */
     resources?: readonly ModelResource[];
     /** 加载的模型对象 */
     model: Group | Object3D;
-    /** 完整的 GLTF 数据 */
+    /** 当前实例的 GLTF 数据，解析器缓存已释放。 */
     gltf: GLTF;
     /** 模型 URL */
     url: string;
     /** 主文件及可统计外部资源的总字节数；读不到时为 0 */
     bytes: number;
+}
+
+/** 模板与实例共享几何、材质和纹理；缓存和每个实例各持有一次引用。 */
+class ModelTemplate {
+    private references = 1;
+    constructor(readonly data: Omit<ModelLoadResult, "dispose">) {}
+
+    retain() {
+        this.references++;
+    }
+    release() {
+        if (--this.references === 0) {
+            disposeObject(this.data.gltf.scenes);
+        }
+    }
 }
 
 /**
@@ -140,7 +159,13 @@ export class ModelLoader {
     private loadingManager: LoadingManager;
 
     /** 已加载的模型缓存 */
-    private cache: Map<string, ModelLoadResult> = new Map();
+    private readonly cache = new Map<string, ModelTemplate>();
+    private readonly pending = new Map<string, Promise<ModelTemplate>>();
+    private readonly instances = new Set<() => void>();
+    private readonly lifetime = new AbortController();
+    private get disposed() {
+        return this.lifetime.signal.aborted;
+    }
 
     /** 加载配置 */
     private config: ModelLoaderConfig;
@@ -194,6 +219,7 @@ export class ModelLoader {
     private async setupDracoLoader(decoderPath: string): Promise<void> {
         const { DRACOLoader } =
             await import("three/addons/loaders/DRACOLoader.js");
+        if (this.disposed) return;
         this.dracoLoader = new DRACOLoader();
 
         // 设置解码器路径
@@ -207,8 +233,8 @@ export class ModelLoader {
      * 加载单个 GLTF/GLB 模型
      *
      * @param url - 模型文件的 URL
-     * @param useCache - 是否使用缓存（默认为 true）
-     * @returns Promise<ModelLoadResult> 加载结果
+     * @param useCache - 是否使用缓存，默认 `true`
+     * @returns 加载结果
      *
      * @example
      * ```typescript
@@ -220,77 +246,87 @@ export class ModelLoader {
         url: string,
         useCache: boolean = true,
     ): Promise<ModelLoadResult> {
-        // 检查缓存
-        if (useCache && this.cache.has(url)) {
-            const cached = this.cache.get(url)!;
-            // 克隆模型，避免调用方与缓存共享同一场景图
-            return {
-                ...cached,
-                model: cached.model.clone(),
-            };
+        this.checkActive();
+        if (useCache) {
+            const cached = this.getCachedModel(url);
+            if (cached) return cached;
         }
-
-        if (this.dracoReady) {
-            await this.dracoReady;
+        let task = useCache ? this.pending.get(url) : undefined;
+        const owner = !task;
+        let template: ModelTemplate | undefined;
+        if (!task) {
+            task = this.startTask(url);
+            if (useCache) this.pending.set(url, task);
         }
+        try {
+            template = await task;
+            this.checkActive();
+            const result = this.instantiate(template);
+            if (useCache && this.pending.get(url) === task) {
+                template.retain();
+                this.cache.set(url, template);
+                this.pending.delete(url);
+            }
+            try {
+                this.config.onLoadComplete?.();
+                this.checkActive();
+                return result;
+            } catch (error) {
+                result.dispose();
+                throw error;
+            }
+        } finally {
+            if (this.pending.get(url) === task) this.pending.delete(url);
+            // 同一任务的其他等待者也必须先拿到实例，避免回调清缓存时提前销毁。
+            if (owner && template) {
+                const completed = template;
+                queueMicrotask(() => completed.release());
+            }
+        }
+    }
 
+    private checkActive(): void {
+        if (this.disposed)
+            throw new DOMException("模型加载器已销毁", "AbortError");
+    }
+
+    /** 立即结束调用方的等待；底层无法中止的解析返回后仍由 loadTemplate 回收。 */
+    private startTask(url: string): Promise<ModelTemplate> {
+        const { signal } = this.lifetime;
         return new Promise((resolve, reject) => {
-            let reportedBytes = 0;
-            this.gltfLoader.load(
-                url,
-                (gltf: GLTF) => {
-                    const resources = modelResources(url, reportedBytes, gltf);
-                    void this.finishLoad(
-                        gltf,
-                        url,
-                        useCache,
-                        resources,
-                        resolve,
-                        reject,
-                    );
-                },
-                (event) => {
-                    if (event.lengthComputable && event.total > 0) {
-                        reportedBytes = event.total;
-                    }
+            const abort = () => reject(signal.reason);
+            signal.addEventListener("abort", abort, { once: true });
+            this.loadTemplate(url).then(
+                (template) => {
+                    signal.removeEventListener("abort", abort);
+                    if (signal.aborted) template.release();
+                    else resolve(template);
                 },
                 (error) => {
-                    reject(
-                        new Error(`Failed to load model: ${url} - ${error}`),
-                    );
+                    signal.removeEventListener("abort", abort);
+                    reject(error);
                 },
             );
         });
     }
 
-    /**
-     * 合并网格后再把结果交给调用方，避免完成回调早于合并结束。
-     *
-     * @param gltf - 已经解析完成的 glTF
-     * @param url - 模型地址
-     * @param useCache - 是否写入加载缓存
-     * @param resources - 模型文件清单
-     * @param resolve - 加载成功回调
-     * @param reject - 加载失败回调
-     */
-    private async finishLoad(
-        gltf: GLTF,
-        url: string,
-        useCache: boolean,
-        resources: ModelResource[],
-        resolve: (result: ModelLoadResult) => void,
-        reject: (error: Error) => void,
-    ): Promise<void> {
+    private async loadTemplate(url: string): Promise<ModelTemplate> {
+        await this.dracoReady;
+        this.checkActive();
+        let bytes = 0;
+        const gltf = await this.gltfLoader.loadAsync(url, (event) => {
+            if (event.lengthComputable && event.total > 0) bytes = event.total;
+        });
         try {
-            // 顶点已经在各个网格上。先放开整包 glb，再开始合并，避免原始文件和合并结果叠在一起。
+            this.checkActive();
+            const resources = modelResources(url, bytes, gltf);
             releaseLoadedGltf(gltf);
-            // 让出一次事件循环，浏览器才有机会先回收刚放开的原始缓冲。
+            // 先让浏览器回收原始缓冲，再分配合并后的网格。
             await new Promise((resolve) => setTimeout(resolve, 0));
-
-            // 带动画的模型跳过合并，剪辑仍然作用在原来的节点上。
+            this.checkActive();
             if (
                 this.config.mergeMeshesByMaterial !== false &&
-                gltf.animations.length === 0
+                !gltf.animations.length
             ) {
                 const merged = await mergeMeshesByMaterial(gltf.scene);
                 if (merged !== gltf.scene) {
@@ -298,39 +334,52 @@ export class ModelLoader {
                     gltf.scenes = [gltf.scene];
                 }
             }
-
-            // 等渲染器把顶点传上显卡后，再丢掉这份 CPU 副本。
-            releaseStaticGeometryCpu(gltf.scene);
-
-            const result: ModelLoadResult = {
+            this.checkActive();
+            return new ModelTemplate({
                 model: gltf.scene,
                 gltf,
                 url,
                 resources,
                 bytes: resources.reduce((sum, file) => sum + file.bytes, 0),
-            };
-
-            if (useCache) {
-                this.cache.set(url, result);
-            }
-
-            this.config.onLoadComplete?.();
-            resolve(result);
+            });
         } catch (error) {
-            reject(
-                error instanceof Error
-                    ? error
-                    : new Error(`Failed to merge model: ${url}`),
-            );
+            disposeObject(gltf.scenes);
+            throw error;
         }
+    }
+
+    private instantiate(template: ModelTemplate): ModelLoadResult {
+        const { gltf } = template.data;
+        const scenes = gltf.scenes.map((scene) => clone(scene) as Group);
+        const model = scenes[gltf.scenes.indexOf(gltf.scene)];
+        if (this.config.releaseGeometryCpu) releaseStaticGeometryCpu(model);
+        template.retain();
+        const dispose = () => {
+            if (!this.instances.delete(dispose)) return;
+            for (const scene of scenes) {
+                scene.removeFromParent();
+                scene.traverse((node) => {
+                    if (node instanceof SkinnedMesh) node.skeleton?.dispose();
+                    if (node instanceof InstancedMesh) node.dispose();
+                });
+            }
+            template.release();
+        };
+        this.instances.add(dispose);
+        return {
+            ...template.data,
+            model,
+            gltf: { ...gltf, scene: model, scenes },
+            dispose,
+        };
     }
 
     /**
      * 批量加载多个模型
      *
      * @param urls - 模型文件 URL 数组
-     * @param useCache - 是否使用缓存（默认为 true）
-     * @returns Promise<ModelLoadResult[]> 加载结果数组
+     * @param useCache - 是否使用缓存，默认 `true`
+     * @returns 加载结果数组
      *
      * @example
      * ```typescript
@@ -346,8 +395,11 @@ export class ModelLoader {
         urls: string[],
         useCache: boolean = true,
     ): Promise<ModelLoadResult[]> {
-        const promises = urls.map((url) => this.loadModel(url, useCache));
-        return Promise.all(promises);
+        return loadBatch(
+            urls,
+            (url) => this.loadModel(url, useCache),
+            () => this.disposed,
+        );
     }
 
     /**
@@ -358,39 +410,23 @@ export class ModelLoader {
      */
     public getCachedModel(url: string): ModelLoadResult | undefined {
         const cached = this.cache.get(url);
-        if (cached) {
-            return {
-                ...cached,
-                model: cached.model.clone(),
-            };
-        }
-        return undefined;
+        return cached ? this.instantiate(cached) : undefined;
     }
 
-    /**
-     * 清除指定 URL 的缓存
-     *
-     * @param url - 模型文件的 URL
-     * @returns 是否成功清除
-     */
+    /** 清除缓存引用，不影响已返回的模型实例。 */
     public clearCache(url: string): boolean {
+        this.pending.delete(url);
         const cached = this.cache.get(url);
-        if (cached) {
-            // 释放模型资源
-            disposeObject(cached.model);
-            this.cache.delete(url);
-            return true;
-        }
-        return false;
+        if (!cached) return false;
+        this.cache.delete(url);
+        cached.release();
+        return true;
     }
 
-    /**
-     * 清除所有缓存
-     */
+    /** 清除全部缓存引用。 */
     public clearAllCache(): void {
-        this.cache.forEach((result) => {
-            disposeObject(result.model);
-        });
+        this.pending.clear();
+        for (const cached of this.cache.values()) cached.release();
         this.cache.clear();
     }
 
@@ -416,7 +452,9 @@ export class ModelLoader {
      * 释放模型加载器占用的资源
      */
     public dispose(): void {
-        // 清除所有缓存
+        if (this.disposed) return;
+        this.lifetime.abort();
+        for (const release of this.instances) release();
         this.clearAllCache();
 
         // 销毁 Draco 加载器

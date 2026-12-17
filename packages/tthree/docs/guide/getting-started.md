@@ -1,113 +1,124 @@
 # 快速开始
 
-欢迎使用 tthree！这是一个基于 TypeScript 的 Three.js 封装库，提供简洁易用的 API 来快速创建和管理 Three.js 应用。
+`tthree` 是基于 TypeScript 的 Three.js 封装库。下面用一个立方体演示如何创建场景、添加网格和释放资源。
 
 ## 安装
 
-```bash
-npm install tthree
-# 或
+::: code-group
+
+```bash [pnpm]
 pnpm add tthree
-# 或
+```
+
+```bash [npm]
+npm install tthree
+```
+
+```bash [yarn]
 yarn add tthree
 ```
 
-## 基本使用
+:::
 
-### 1. 创建应用实例
+## 代码演示
+
+### 基本使用
+
+先在页面中添加一个有明确高度的容器：
+
+```html
+<div id="canvas-container" style="height: 480px"></div>
+```
+
+容器挂载后执行以下代码。`init()` 会自动启动渲染循环，拖动画布可旋转视角。
 
 ```typescript
 import { Tthree } from "tthree";
+import { BoxGeometry, Mesh, MeshStandardMaterial } from "three";
+
+const container = document.getElementById("canvas-container");
+if (!container) throw new Error("未找到画布容器");
 
 const app = new Tthree({
-    container: document.getElementById("canvas-container"),
+    container,
     helpers: ["grid", "axes"],
 });
-```
-
-### 2. 初始化应用
-
-```typescript
 app.init();
-```
-
-> `init()` 内部会自动启动渲染循环，一般不需要再手动调用额外的“开始渲染”方法。
-
-### 3. 添加网格对象
-
-```typescript
-import { Mesh, BoxGeometry, MeshStandardMaterial } from "three";
 
 const geometry = new BoxGeometry(1, 1, 1);
 const material = new MeshStandardMaterial({ color: 0x00ff00 });
-const cube = new Mesh(geometry, material);
-
-app.addMesh(cube);
+app.addMesh(new Mesh(geometry, material));
 ```
 
-### 4. 清理资源
+### 环境与性能监测
+
+在上例的 `new Tthree()` 中使用以下配置，可加载自定义 HDR 环境并同时显示两种性能监测工具。将 `/sky.hdr` 替换为实际资源地址。
+
+```typescript
+const app = new Tthree({
+    container,
+    environment: { url: "/sky.hdr", intensity: 0.08, background: true },
+    performance: ["stats", "panel"],
+});
+```
+
+### 清理资源
+
+在组件卸载或页面不再使用场景时调用：
 
 ```typescript
 app.dispose();
 ```
 
-## 完整示例
+## API
 
-```typescript
-import { Tthree } from "tthree";
-import { Mesh, BoxGeometry, MeshStandardMaterial } from "three";
+### 配置选项
 
-// 创建应用实例
-const app = new Tthree({
-    container: document.getElementById("canvas-container"),
-    helpers: ["grid", "axes"],
-    antialias: true,
-    controls: true,
-});
+`new Tthree(config)` 接收 [TthreeConfig](/api/#tthreeconfig)。下表列出常用配置，带 `?` 的参数可省略。
 
-// 初始化
-app.init();
+| 参数 | 说明 | 类型 | 默认值 |
+| --- | --- | --- | --- |
+| container | 挂载画布的 DOM 元素 | HTMLElement | - |
+| controls? | 启用轨道控制器 | boolean | `true` |
+| camera? | 自定义透视相机 | PerspectiveCamera | - |
+| renderer? | 使用外部渲染器，详见下方使用说明 | WebGLRenderer | - |
+| antialias? | 创建渲染器时启用抗锯齿 | boolean | `true` |
+| pixelRatio? | 固定渲染像素比，取值 `1`、`1.5`、`2` | number | `1.5` |
+| shadows? | 阴影贴图边长，取值 `1024`、`2048`、`4096`、`8192`，实际尺寸不超过设备上限 | number | `4096` |
+| environment? | 配置 HDR 环境，传入 `{ enabled: false }` 可跳过加载 | [EnvironmentConfig](/api/#environmentconfig) | 内置 HDR |
+| gtao? | 静止时启用环境光遮蔽 | boolean | `false` |
+| interactionCulling? | 交互时临时隐藏小网格 | boolean | `false` |
+| draco? | 启用 Draco 解码，可指定本地解码器目录 | [DracoConfig](/api/#dracoconfig) | 关闭 |
+| releaseGeometryCpu? | 上传后释放静态几何数据的 CPU 副本 | boolean | `false` |
+| helpers? | 调试工具，可组合 `grid`、`axes`、`light`、`shadow`、`camera` | [readonly HelperType[]](/api/#helpertype) | 关闭 |
+| performance? | 性能监测，可组合 `stats`、`panel`，传入 `[]` 关闭 | [readonly PerformanceType[]](/api/#performancetype) | 关闭 |
 
-// 添加一个立方体
-const geometry = new BoxGeometry(1, 1, 1);
-const material = new MeshStandardMaterial({ color: 0x00ff00 });
-const cube = new Mesh(geometry, material);
-app.addMesh(cube);
+### 常用方法
 
-// 在组件卸载时清理资源
-// app.dispose();
-```
+| 名称 | 说明 | 参数 | 返回值 |
+| --- | --- | --- | --- |
+| init | 初始化应用并启动渲染循环 | - | this |
+| addMesh | 向场景添加网格 | mesh: Mesh | void |
+| invalidate | 请求重绘下一帧 | - | this |
+| dispose | 销毁应用并释放资源 | - | void |
 
-## 配置选项
+## 使用说明
 
-Tthree 支持以下配置选项：
+- **外部渲染器**：引擎使用期间独占动画循环。销毁应用时会恢复画布挂载位置、尺寸、像素比和阴影开关，不会销毁外部渲染器。调用方负责恢复原动画循环并最终释放渲染器。
+- **静态几何数据**：默认保留 CPU 副本以支持射线拾取。仅在无需拾取、跨渲染器复用或上下文恢复的纯展示场景中设置 `releaseGeometryCpu: true`。
+- **Draco 解码**：传入 `{ enabled: true }` 使用默认解码器，或传入 `{ enabled: true, decoderPath: "/draco/" }` 使用本地目录。仅指定目录不会启用解码。
 
-- `container`: 挂载的 DOM 元素（必需）
-- `antialias`: 是否启用抗锯齿（可选，默认 true）
-- `controls`: 是否启用控制器（可选，默认 true）
-- `camera`: 自定义相机（可选）
-- `renderer`: 自定义渲染器（可选）
-- `helpers`: 调试工具数组，可选 `grid`、`axes`、`light`、`shadow`、`camera`，默认关闭。
-- `pixelRatio`: 固定像素比，默认 1.5，可选 1、1.5、2。
-- `shadows`: 默认开启按需阴影，贴图边长默认为 4096，可选 1024、2048、4096 或 8192，实际尺寸不超过设备上限。
-- `environment`: 仅支持对象，省略时使用内置 HDR。用 `{ enabled: false }` 跳过加载，用 `{ url: "/sky.hdr", intensity: 0.08, background: true }` 自定义环境。
-- `gtao`、`interactionCulling`: 分别控制静止时环境光遮蔽和交互时小网格剔除，默认关闭。
-- `draco`: 仅支持对象，默认关闭。`{ enabled: true }` 使用默认解码器，`{ enabled: true, decoderPath: "/draco/" }` 使用本地目录。仅指定目录不会启用解码。
-- `performance`: 仅支持数组。省略或传入 `[]` 时关闭监测；传入 `["stats"]` 或 `["panel"]` 可单独显示对应面板，传入 `["stats", "panel"]` 可同时显示两者。
+### 模型加载与释放
 
-### 配置迁移
+每次批量加载最多并行处理两个模型，返回顺序与输入一致。`Tthree` 跳过失败项；独立 `ModelLoader` 在失败时拒绝整批请求。启用缓存时，同一加载器内相同 URL 的并发请求复用一次解析。
 
-- `Tthree` 和 `ModelLoader` 共用 `ModelOptions`，提供 `onLoadStart`、`onLoadProgress`、`onLoadComplete`、`onLoadError`。将 `ModelLoader` 的 `onProgress` 改为 `onLoadProgress`；底层 `LoadingManager` 的 `onProgress` 不变。
-- 将 `draco: true` 改为 `draco: { enabled: true }`，将字符串路径移到 `draco.decoderPath`，并设置 `enabled: true`。
-- `PixelRatio` 和 `ShadowMapSize` 不再导出，参数使用 `number`。如需限制字面量，可从 `PIXEL_RATIO_LEVELS` 和 `SHADOW_MAP_SIZE_LEVELS` 推导。非法档位会抛出 `RangeError`。
-- `helpers` 和 `performance` 仅接受数组，旧的单值选项改为单元素数组，关闭时省略或传 `[]`。
-- 用 `shadows: 2048` 替代 `enableShadows: true` 与 `shadowMapSize: 2048`（原先未指定尺寸时用 1024），用 `draco.enabled` 和 `draco.decoderPath` 替代 `enableDraco` 和 `dracoDecoderPath`。原来的 `show*` 调试开关改用 `helpers` 和 `performance`。将 `environmentIntensity`、`environmentBackground` 移到 `environment` 对象的 `intensity`、`background`。将 `renderEngine.enableGTAO()` 和 `renderEngine.adaptiveInteraction` 改为初始化选项 `gtao` 和 `interactionCulling`。
+每次获取模型都会返回独立的场景节点和骨骼。几何、材质和纹理由实例和缓存共享；如需单独修改材质，请先克隆它并自行管理副本。`clearCache(url)` 只释放缓存引用。实例不再使用时调用 `result.dispose()` 移出场景并释放引用，按需渲染时再调用 `app.invalidate()`。引擎或加载器销毁时统一清理剩余实例和缓存，未交付的结果不会再加入场景。
 
 ## 下一步
 
 - 查看 [API 文档](/api/) 了解所有可用的 API
 - 了解各个模块的详细用法：
-    - [SceneManager](/api/SceneManager) - 场景管理
-    - [CameraController](/api/CameraController) - 相机控制
-    - [RenderEngine](/api/RenderEngine) - 渲染引擎
-    - [Tthree](/api/Tthree) - 主应用类
+    - [SceneManager](/api/#scenemanager) - 场景管理
+    - [CameraController](/api/#cameracontroller) - 相机控制
+    - [RenderEngine](/api/#renderengine) - 渲染引擎
+    - [Tthree](/api/#tthree) - 主应用类

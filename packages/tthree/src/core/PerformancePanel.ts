@@ -113,7 +113,7 @@ export class PerformancePanel {
     /**
      * 把面板插入页面。已经插入时不重复插入。
      *
-     * @param parent - 挂载父节点，默认 document.body
+     * @param parent - 挂载父节点，默认 `document.body`
      */
     public mount(parent: ParentNode = document.body): void {
         if (this.root.isConnected) return;

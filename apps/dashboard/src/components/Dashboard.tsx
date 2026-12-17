@@ -125,13 +125,13 @@ const Dashboard: FC = () => {
             container,
             /** 固定渲染像素比，默认 1.5。 */
             pixelRatio: 2,
-            /** 阴影分辨率，默认 4096。可选 1024、2048、4096、8192。 */
+            /** 阴影分辨率，默认 `4096`，取值 `1024`、`2048`、`4096`、`8192` */
             shadows: 4096,
             /** 环境光遮蔽，默认关闭。可用于增强全局光照效果。 */
             gtao: true,
             /** 交互时剔除小型网格，默认关闭。仅对叶网格有效。 */
             interactionCulling: true,
-            /** 性能面板，默认关闭。可选 stats、panel。 */
+            /** 性能监测，取值 `stats`、`panel`，默认关闭 */
             performance: ["stats", "panel"],
             /** 模型加载进度。 */
             onLoadProgress: (loadProgress) => {

@@ -1,4 +1,4 @@
-import { INTERACTION_DEFAULTS } from "../config/constants";
+import { INTERACTION_DEFAULTS } from "../config/defaults";
 import type { WebGLRenderer } from "three";
 
 /** 仅统计交互帧耗时，排除静止补绘和 GTAO。 */

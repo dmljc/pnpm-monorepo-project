@@ -4,6 +4,7 @@ export type { LoadingManagerConfig, LoadingProgress } from "./LoadingManager";
 
 export { ModelLoader } from "./ModelLoader";
 export type {
+    ModelResource,
     ModelLoaderConfig,
     ModelLoadResult,
     ModelLoadProgress,

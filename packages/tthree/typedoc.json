@@ -24,7 +24,25 @@
     "excludeInternal": true,
     "outputFileStrategy": "modules",
     "githubPages": false,
-    "useHTMLAnchors": true,
-    "useCodeBlocks": true,
-    "sort": ["source-order"]
+    "useHTMLAnchors": false,
+    "useCustomAnchors": true,
+    "customAnchorsFormat": "curlyBrace",
+    "useCodeBlocks": false,
+    "classPropertiesFormat": "table",
+    "interfacePropertiesFormat": "table",
+    "typeAliasPropertiesFormat": "table",
+    "enumMembersFormat": "table",
+    "parametersFormat": "table",
+    "propertyMembersFormat": "table",
+    "sort": ["source-order"],
+    "expandObjects": false,
+    "expandParameters": true,
+    "typeDeclarationFormat": "table",
+    "indexFormat": "table",
+    "tableColumnSettings": {
+        "hideModifiers": true,
+        "hideSources": true,
+        "hideInherited": true,
+        "hideOverrides": true
+    }
 }

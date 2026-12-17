@@ -1,5 +1,7 @@
+import { validateLevel } from "../config/validators";
 import {
     WebGLRenderer,
+    Vector2,
     Scene,
     PerspectiveCamera,
     Timer,
@@ -10,11 +12,10 @@ import {
 import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
 import {
-    PIXEL_RATIO_LEVELS,
     GTAO_DEFAULTS,
     INTERACTION_DEFAULTS,
     RENDERER_DEFAULTS,
-} from "../config/constants";
+} from "../config/defaults";
 
 /**
  * 渲染引擎配置
@@ -67,6 +68,7 @@ export class RenderEngine {
     /** 帧计时器（每帧 update 一次，getDelta / getElapsed 可重复读取） */
     private timer: Timer = new Timer();
 
+    private restoreRenderer?: () => void;
     private readonly config: RenderEngineConfig;
     private pixelRatio: number = RENDERER_DEFAULTS.PIXEL_RATIO;
 
@@ -93,13 +95,38 @@ export class RenderEngine {
                 antialias:
                     antialias ?? RENDERER_DEFAULTS.CONTEXT_ATTRIBUTES.antialias,
             });
-        if (!custom)
+        if (!custom) {
             renderer.toneMapping = RENDERER_DEFAULTS.OUTPUT.toneMapping;
+        } else {
+            const canvas = renderer.domElement;
+            const { parentNode, nextSibling } = canvas;
+            const { width, height, touchAction } = canvas.style;
+            const size = renderer.getSize(new Vector2());
+            const ratio = renderer.getPixelRatio();
+            const shadows = renderer.shadowMap.enabled;
+            this.restoreRenderer = () => {
+                renderer.shadowMap.enabled = shadows;
+                renderer.setPixelRatio(ratio);
+                renderer.setSize(size.x, size.y, false);
+                Object.assign(canvas.style, { width, height, touchAction });
+                if (canvas.parentNode !== container || parentNode === container)
+                    return;
+                if (parentNode)
+                    parentNode.insertBefore(
+                        canvas,
+                        nextSibling?.parentNode === parentNode
+                            ? nextSibling
+                            : null,
+                    );
+                else canvas.remove();
+            };
+        }
         renderer.shadowMap.enabled = true;
         this.renderer = renderer;
         if (renderer.getPixelRatio() !== this.pixelRatio)
             renderer.setPixelRatio(this.pixelRatio);
-        container.appendChild(renderer.domElement);
+        if (renderer.domElement.parentNode !== container)
+            container.appendChild(renderer.domElement);
         return renderer;
     }
 
@@ -115,11 +142,7 @@ export class RenderEngine {
 
     /** 设置固定像素比，初始化前调用也会保留。 */
     public setPixelRatio(ratio: number): void {
-        if (!PIXEL_RATIO_LEVELS.some((level) => level === ratio)) {
-            throw new RangeError(
-                `pixelRatio 必须为 ${PIXEL_RATIO_LEVELS.join("、")}`,
-            );
-        }
+        validateLevel("pixelRatio", ratio);
         this.pixelRatio = ratio;
         if (this.renderer && this.renderer.getPixelRatio() !== ratio) {
             this.renderer.setPixelRatio(ratio);
@@ -328,8 +351,13 @@ export class RenderEngine {
         this.gtao = undefined;
 
         if (this.renderer) {
-            this.renderer.dispose();
-            this.renderer.domElement.remove();
+            if (this.restoreRenderer) {
+                this.restoreRenderer();
+                this.restoreRenderer = undefined;
+            } else {
+                this.renderer.dispose();
+                this.renderer.domElement.remove();
+            }
             this.renderer = undefined;
         }
     }

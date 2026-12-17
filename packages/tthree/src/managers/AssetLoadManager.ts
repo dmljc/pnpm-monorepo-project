@@ -1,3 +1,4 @@
+import { loadBatch } from "../loaders/loadBatch";
 import type { Scene } from "three";
 import type { ModelLoader, ModelLoadResult } from "../loaders/ModelLoader";
 import { enableObjectShadows } from "../utils";
@@ -58,19 +59,16 @@ export class AssetLoadManager {
      */
     private async createModelLoader(): Promise<ModelLoader> {
         const { ModelLoader } = await import("../loaders/ModelLoader");
+        if (this.disposed) throw new Error("资源加载管理器已销毁");
         const loader = new ModelLoader({
             draco: this.config.draco,
+            releaseGeometryCpu: this.config.releaseGeometryCpu,
             onLoadStart: this.config.onLoadStart,
             onLoadProgress: this.config.onLoadProgress,
             onLoadComplete: this.config.onLoadComplete,
             // 资源错误可能同时导致模型加载失败。对业务只在 loadModel 的 catch 中通知一次。
             mergeMeshesByMaterial: this.config.mergeMeshesByMaterial,
         });
-
-        if (this.disposed) {
-            loader.dispose();
-            throw new Error("资源加载管理器已销毁");
-        }
 
         this.modelLoader = loader;
         return loader;
@@ -80,7 +78,7 @@ export class AssetLoadManager {
      * 加载 GLTF/GLB 3D 模型
      *
      * @param url - 模型文件的 URL
-     * @param autoAddToScene - 是否自动添加到场景（默认 true）
+     * @param autoAddToScene - 是否自动添加到场景，默认 `true`
      * @returns 加载结果，失败时返回 null
      */
     public async loadModel(
@@ -88,8 +86,14 @@ export class AssetLoadManager {
         autoAddToScene: boolean = true,
     ): Promise<ModelLoadResult | null> {
         try {
+            if (this.disposed) return null;
             const loader = await this.getModelLoader();
+            if (this.disposed) return null;
             const result = await loader.loadModel(url);
+            if (this.disposed) {
+                result.dispose();
+                return null;
+            }
             enableObjectShadows(result.model);
 
             if (autoAddToScene) {
@@ -101,6 +105,7 @@ export class AssetLoadManager {
 
             return result;
         } catch (error) {
+            if (this.disposed) return null;
             const err =
                 error instanceof Error
                     ? error
@@ -108,7 +113,7 @@ export class AssetLoadManager {
 
             if (this.config.onLoadError) {
                 this.config.onLoadError(url, err);
-            } else if (!this.disposed) {
+            } else {
                 console.error(`[AssetLoadManager] 模型加载失败: ${url}`, err);
             }
 
@@ -120,23 +125,18 @@ export class AssetLoadManager {
      * 批量加载多个模型
      *
      * @param urls - 模型文件 URL 数组
-     * @param autoAddToScene - 是否自动添加到场景（默认 true）
+     * @param autoAddToScene - 是否自动添加到场景，默认 `true`
      * @returns 成功加载的模型结果数组
      */
     public async loadModels(
         urls: string[],
         autoAddToScene: boolean = true,
     ): Promise<ModelLoadResult[]> {
-        const results: ModelLoadResult[] = [];
-
-        for (const url of urls) {
-            const result = await this.loadModel(url, autoAddToScene);
-            if (result) {
-                results.push(result);
-            }
-        }
-
-        return results;
+        return loadBatch(
+            urls,
+            (url) => this.loadModel(url, autoAddToScene),
+            () => this.disposed,
+        );
     }
 
     /**

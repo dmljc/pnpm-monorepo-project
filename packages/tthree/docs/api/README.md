@@ -6,5 +6,7 @@
 
 ## Modules
 
-- [index](index.md)
-- [loaders](loaders.md)
+| Module                | Description |
+| --------------------- | ----------- |
+| [index](index.md)     | -           |
+| [loaders](loaders.md) | -           |

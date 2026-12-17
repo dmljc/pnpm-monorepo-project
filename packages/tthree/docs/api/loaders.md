@@ -4,15 +4,13 @@
 
 # loaders
 
-## Classes
+## 类
 
-<a id="loadingmanager"></a>
-
-### LoadingManager
+### LoadingManager {#loadingmanager}
 
 加载管理器
 
-## 使用示例
+#### 代码演示
 
 ```typescript
 import { LoadingManager } from "tthree/loaders";
@@ -42,181 +40,28 @@ const manager = loadingManager.getManager();
 const loader = new GLTFLoader(manager);
 ```
 
-#### Methods
-
-<a id="getmanager"></a>
-
-##### getManager()
-
-```ts
-getManager(): LoadingManager;
-```
-
-获取 Three.js LoadingManager 实例
-
-###### Returns
-
-`LoadingManager`
-
-Three.js LoadingManager 实例
-
-<a id="getisloading"></a>
-
-##### getIsLoading()
-
-```ts
-getIsLoading(): boolean;
-```
-
-获取是否正在加载
-
-###### Returns
-
-`boolean`
-
-是否正在加载
-
-<a id="getstats"></a>
-
-##### getStats()
-
-```ts
-getStats(): object;
-```
-
-获取加载统计信息
-
-###### Returns
-
-`object`
-
-加载统计信息
-
-###### totalItems
-
-```ts
-totalItems: number = 0;
-```
-
-###### loadedItems
-
-```ts
-loadedItems: number = 0;
-```
-
-###### errorItems
-
-```ts
-errorItems: number = 0;
-```
-
-###### startTime
-
-```ts
-startTime: number = 0;
-```
-
-###### endTime
-
-```ts
-endTime: number = 0;
-```
-
-###### loadTime
-
-```ts
-loadTime: number;
-```
-
-###### successRate
-
-```ts
-successRate: number;
-```
-
-<a id="resetstats"></a>
-
-##### resetStats()
-
-```ts
-resetStats(): void;
-```
-
-重置加载统计信息
-
-###### Returns
-
-`void`
-
-<a id="updateconfig"></a>
-
-##### updateConfig()
-
-```ts
-updateConfig(config): void;
-```
-
-更新配置
-
-###### Parameters
-
-###### config
-
-`Partial`\<[`LoadingManagerConfig`](#loadingmanagerconfig)\>
-
-新的配置选项
-
-###### Returns
-
-`void`
-
-<a id="dispose"></a>
-
-##### dispose()
-
-```ts
-dispose(): void;
-```
-
-释放加载管理器占用的资源
-
-###### Returns
-
-`void`
-
-#### Constructors
-
-<a id="constructor"></a>
-
-##### Constructor
-
-```ts
-new LoadingManager(config?): LoadingManager;
-```
-
-创建 LoadingManager 实例
-
-###### Parameters
-
-###### config?
-
-[`LoadingManagerConfig`](#loadingmanagerconfig) = `{}`
-
-加载管理器配置选项
-
-###### Returns
-
-[`LoadingManager`](#loadingmanager)
-
----
-
-<a id="modelloader"></a>
-
-### ModelLoader
+#### 方法
+
+| 名称                         | 说明                              | 参数                                                             | 返回值         |
+| ---------------------------- | --------------------------------- | ---------------------------------------------------------------- | -------------- |
+| getManager {#getmanager}     | 获取 Three.js LoadingManager 实例 | -                                                                | LoadingManager |
+| getIsLoading {#getisloading} | 获取是否正在加载                  | -                                                                | boolean        |
+| getStats {#getstats}         | 获取加载统计信息                  | -                                                                | object         |
+| resetStats {#resetstats}     | 重置加载统计信息                  | -                                                                | void           |
+| updateConfig {#updateconfig} | 更新配置                          | `config: Partial<[LoadingManagerConfig](#loadingmanagerconfig)>` | void           |
+| dispose {#dispose}           | 释放加载管理器占用的资源          | -                                                                | void           |
+
+#### 构造函数
+
+| 名称                              | 说明                     | 参数                                                   | 返回值                            |
+| --------------------------------- | ------------------------ | ------------------------------------------------------ | --------------------------------- |
+| new LoadingManager {#constructor} | 创建 LoadingManager 实例 | config?: [LoadingManagerConfig](#loadingmanagerconfig) | [LoadingManager](#loadingmanager) |
+
+### ModelLoader {#modelloader}
 
 模型加载器类：负责 GLTF/GLB 模型的加载、解析和管理
 
-## 使用示例
+#### 代码演示
 
 ### 基础使用（最简单）
 
@@ -249,76 +94,29 @@ const modelLoader = new ModelLoader({
 });
 ```
 
-#### Methods
+#### 方法
 
-<a id="loadmodel"></a>
+| 名称                             | 说明                                   | 参数                               | 返回值                                             |
+| -------------------------------- | -------------------------------------- | ---------------------------------- | -------------------------------------------------- |
+| loadModel {#loadmodel}           | 加载单个 GLTF/GLB 模型                 | url: string, useCache?: boolean    | `Promise<[ModelLoadResult](#modelloadresult)>`     |
+| loadModels {#loadmodels}         | 批量加载多个模型                       | urls: string[], useCache?: boolean | `Promise<[ModelLoadResult](#modelloadresult)[]>`   |
+| getCachedModel {#getcachedmodel} | 从缓存中获取模型                       | url: string                        | `[ModelLoadResult](#modelloadresult) ｜ undefined` |
+| clearCache {#clearcache}         | 清除缓存引用，不影响已返回的模型实例。 | url: string                        | boolean                                            |
+| clearAllCache {#clearallcache}   | 清除全部缓存引用。                     | -                                  | void                                               |
+| getCacheSize {#getcachesize}     | 获取缓存的模型数量                     | -                                  | number                                             |
+| getCachedUrls {#getcachedurls}   | 获取缓存的所有模型 URL                 | -                                  | string[]                                           |
+| dispose {#dispose-2}             | 释放模型加载器占用的资源               | -                                  | void                                               |
 
-##### loadModel()
+##### 代码演示
 
-```ts
-loadModel(url, useCache?): Promise<ModelLoadResult>;
-```
-
-加载单个 GLTF/GLB 模型
-
-###### Parameters
-
-###### url
-
-`string`
-
-模型文件的 URL
-
-###### useCache?
-
-`boolean` = `true`
-
-是否使用缓存（默认为 true）
-
-###### Returns
-
-`Promise`\<[`ModelLoadResult`](#modelloadresult)\>
-
-Promise<ModelLoadResult> 加载结果
-
-###### Example
+###### loadModel
 
 ```typescript
 const result = await modelLoader.loadModel("/models/character.glb");
 scene.add(result.model);
 ```
 
-<a id="loadmodels"></a>
-
-##### loadModels()
-
-```ts
-loadModels(urls, useCache?): Promise<ModelLoadResult[]>;
-```
-
-批量加载多个模型
-
-###### Parameters
-
-###### urls
-
-`string`[]
-
-模型文件 URL 数组
-
-###### useCache?
-
-`boolean` = `true`
-
-是否使用缓存（默认为 true）
-
-###### Returns
-
-`Promise`\<[`ModelLoadResult`](#modelloadresult)[]\>
-
-Promise<ModelLoadResult[]> 加载结果数组
-
-###### Example
+###### loadModels
 
 ```typescript
 const results = await modelLoader.loadModels([
@@ -329,422 +127,96 @@ const results = await modelLoader.loadModels([
 results.forEach((result) => scene.add(result.model));
 ```
 
-<a id="getcachedmodel"></a>
+#### 构造函数
 
-##### getCachedModel()
+| 名称                           | 说明                  | 参数                                           | 返回值                      |
+| ------------------------------ | --------------------- | ---------------------------------------------- | --------------------------- |
+| new ModelLoader {#constructor} | 创建 ModelLoader 实例 | config?: [ModelOptions](index.md#modeloptions) | [ModelLoader](#modelloader) |
 
-```ts
-getCachedModel(url): ModelLoadResult | undefined;
-```
+## 配置项
 
-从缓存中获取模型
-
-###### Parameters
-
-###### url
-
-`string`
-
-模型文件的 URL
-
-###### Returns
-
-[`ModelLoadResult`](#modelloadresult) \| `undefined`
-
-ModelLoadResult | undefined 缓存的模型或 undefined
-
-<a id="clearcache"></a>
-
-##### clearCache()
-
-```ts
-clearCache(url): boolean;
-```
-
-清除指定 URL 的缓存
-
-###### Parameters
-
-###### url
-
-`string`
-
-模型文件的 URL
-
-###### Returns
-
-`boolean`
-
-是否成功清除
-
-<a id="clearallcache"></a>
-
-##### clearAllCache()
-
-```ts
-clearAllCache(): void;
-```
-
-清除所有缓存
-
-###### Returns
-
-`void`
-
-<a id="getcachesize"></a>
-
-##### getCacheSize()
-
-```ts
-getCacheSize(): number;
-```
-
-获取缓存的模型数量
-
-###### Returns
-
-`number`
-
-缓存中的模型数量
-
-<a id="getcachedurls"></a>
-
-##### getCachedUrls()
-
-```ts
-getCachedUrls(): string[];
-```
-
-获取缓存的所有模型 URL
-
-###### Returns
-
-`string`[]
-
-模型 URL 数组
-
-<a id="dispose-1"></a>
-
-##### dispose()
-
-```ts
-dispose(): void;
-```
-
-释放模型加载器占用的资源
-
-###### Returns
-
-`void`
-
-#### Constructors
-
-<a id="constructor-1"></a>
-
-##### Constructor
-
-```ts
-new ModelLoader(config?): ModelLoader;
-```
-
-创建 ModelLoader 实例
-
-###### Parameters
-
-###### config?
-
-[`ModelOptions`](index.md#modeloptions) = `{}`
-
-模型加载器配置选项
-
-###### Returns
-
-[`ModelLoader`](#modelloader)
-
-## Interfaces
-
-<a id="loadingprogress"></a>
-
-### LoadingProgress
+### LoadingProgress {#loadingprogress}
 
 加载进度信息
 
-#### Properties
+#### 属性
 
-<a id="url"></a>
-
-##### url
-
-```ts
-url: string;
-```
-
-正在加载的资源 URL
-
-<a id="loaded"></a>
-
-##### loaded
-
-```ts
-loaded: number;
-```
-
-已加载的资源数量
-
-<a id="total"></a>
-
-##### total
-
-```ts
-total: number;
-```
-
-总资源数量
-
-<a id="progress"></a>
-
-##### progress
-
-```ts
-progress: number;
-```
-
-加载进度百分比 (0-100)
+| 参数                          | 说明                   | 类型   | 默认值 |
+| ----------------------------- | ---------------------- | ------ | ------ |
+| url {#property-url}           | 正在加载的资源 URL     | string | -      |
+| loaded {#property-loaded}     | 已加载的资源数量       | number | -      |
+| total {#property-total}       | 总资源数量             | number | -      |
+| progress {#property-progress} | 加载进度百分比 (0-100) | number | -      |
 
 ---
 
-<a id="loadingmanagerconfig"></a>
-
-### LoadingManagerConfig
+### LoadingManagerConfig {#loadingmanagerconfig}
 
 加载管理器配置选项
 
-#### Properties
+#### 属性
 
-<a id="onstart"></a>
-
-##### onStart?
-
-```ts
-onStart?: (url, loaded, total) => void;
-```
-
-加载开始回调
-
-###### Parameters
-
-###### url
-
-`string`
-
-###### loaded
-
-`number`
-
-###### total
-
-`number`
-
-###### Returns
-
-`void`
-
-<a id="onprogress"></a>
-
-##### onProgress?
-
-```ts
-onProgress?: (progress) => void;
-```
-
-加载进度回调
-
-###### Parameters
-
-###### progress
-
-[`LoadingProgress`](#loadingprogress)
-
-###### Returns
-
-`void`
-
-<a id="onload"></a>
-
-##### onLoad?
-
-```ts
-onLoad?: () => void;
-```
-
-加载完成回调
-
-###### Returns
-
-`void`
-
-<a id="onerror"></a>
-
-##### onError?
-
-```ts
-onError?: (url, error?) => void;
-```
-
-加载错误回调
-
-###### Parameters
-
-###### url
-
-`string`
-
-###### error?
-
-`Error`
-
-###### Returns
-
-`void`
-
-<a id="urlmodifier"></a>
-
-##### urlModifier?
-
-```ts
-urlModifier?: (url) => string;
-```
-
-URL 修改器（用于路径转换）
-
-###### Parameters
-
-###### url
-
-`string`
-
-###### Returns
-
-`string`
+| 参数                                 | 说明                     | 类型                                                      | 默认值 |
+| ------------------------------------ | ------------------------ | --------------------------------------------------------- | ------ |
+| onStart? {#property-onstart}         | 加载开始回调             | `(url: string, loaded: number, total: number) => void`    | -      |
+| onProgress? {#property-onprogress}   | 加载进度回调             | `(progress: [LoadingProgress](#loadingprogress)) => void` | -      |
+| onLoad? {#property-onload}           | 加载完成回调             | `() => void`                                              | -      |
+| onError? {#property-onerror}         | 加载错误回调             | `(url: string, error?: Error) => void`                    | -      |
+| urlModifier? {#property-urlmodifier} | URL 修改器，用于路径转换 | `(url: string) => string`                                 | -      |
 
 ---
 
-<a id="modelloadprogress"></a>
-
-### ModelLoadProgress
+### ModelLoadProgress {#modelloadprogress}
 
 模型加载进度回调
 
-#### Properties
+#### 属性
 
-<a id="url-1"></a>
-
-##### url
-
-```ts
-url: string;
-```
-
-正在加载的资源 URL
-
-<a id="loaded-1"></a>
-
-##### loaded
-
-```ts
-loaded: number;
-```
-
-已加载的资源数量
-
-<a id="total-1"></a>
-
-##### total
-
-```ts
-total: number;
-```
-
-总资源数量
-
-<a id="progress-1"></a>
-
-##### progress
-
-```ts
-progress: number;
-```
-
-加载进度百分比 (0-100)
+| 参数                            | 说明                   | 类型   | 默认值 |
+| ------------------------------- | ---------------------- | ------ | ------ |
+| url {#property-url-1}           | 正在加载的资源 URL     | string | -      |
+| loaded {#property-loaded-1}     | 已加载的资源数量       | number | -      |
+| total {#property-total-1}       | 总资源数量             | number | -      |
+| progress {#property-progress-1} | 加载进度百分比 (0-100) | number | -      |
 
 ---
 
-<a id="modelloadresult"></a>
-
-### ModelLoadResult
+### ModelLoadResult {#modelloadresult}
 
 模型加载结果
 
-#### Properties
+#### 属性
 
-<a id="resources"></a>
+| 参数                             | 说明                                           | 类型                                                    | 默认值 |
+| -------------------------------- | ---------------------------------------------- | ------------------------------------------------------- | ------ |
+| resources? {#property-resources} | 主文件及外部资源清单                           | readonly [ModelResource](#modelresource)[]              | -      |
+| model {#property-model}          | 加载的模型对象                                 | `Object3D<Object3DEventMap> ｜ Group<Object3DEventMap>` | -      |
+| gltf {#property-gltf}            | 当前实例的 GLTF 数据，解析器缓存已释放。       | GLTF                                                    | -      |
+| url {#property-url-2}            | 模型 URL                                       | string                                                  | -      |
+| bytes {#property-bytes}          | 主文件及可统计外部资源的总字节数；读不到时为 0 | number                                                  | -      |
 
-##### resources?
+#### 方法
 
-```ts
-resources?: readonly ModelResource[];
-```
+| 名称                 | 说明                                                           | 参数 | 返回值 |
+| -------------------- | -------------------------------------------------------------- | ---- | ------ |
+| dispose {#dispose-1} | 从场景移除实例并释放其引用。共享资源在最后一个引用释放后销毁。 | -    | void   |
 
-主文件及外部资源清单
+### ModelResource {#modelresource}
 
-<a id="model"></a>
+模型关联资源项
 
-##### model
+#### 属性
 
-```ts
-model: (Object3D<Object3DEventMap>) | (Group<Object3DEventMap>);
-```
+| 参数                      | 说明                                   | 类型                            | 默认值 |
+| ------------------------- | -------------------------------------- | ------------------------------- | ------ |
+| url {#property-url-3}     | 资源完整 URL                           | string                          | -      |
+| kind {#property-kind}     | 资源类型：主文件 / 外部缓冲 / 外部贴图 | `"main" ｜ "buffer" ｜ "image"` | -      |
+| bytes {#property-bytes-1} | 字节数；未知时为 0                     | number                          | -      |
 
-加载的模型对象
+## 类型
 
-<a id="gltf"></a>
+### ModelLoaderConfig {#modelloaderconfig}
 
-##### gltf
-
-```ts
-gltf: GLTF;
-```
-
-完整的 GLTF 数据
-
-<a id="url-2"></a>
-
-##### url
-
-```ts
-url: string;
-```
-
-模型 URL
-
-<a id="bytes"></a>
-
-##### bytes
-
-```ts
-bytes: number;
-```
-
-主文件及可统计外部资源的总字节数；读不到时为 0
-
-## Type Aliases
-
-<a id="modelloaderconfig"></a>
-
-### ModelLoaderConfig
-
-```ts
-type ModelLoaderConfig = ModelOptions;
-```
+> **ModelLoaderConfig** = [`ModelOptions`](index.md#modeloptions)
 
 模型加载配置选项

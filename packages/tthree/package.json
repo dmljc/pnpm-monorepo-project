@@ -21,11 +21,12 @@
         "package.json"
     ],
     "scripts": {
-        "docs": "pnpm exec typedoc --options typedoc.json && prettier --write \"docs/api/**/*.md\" --config ../../prettier.config.js",
+        "docs": "pnpm exec typedoc --options typedoc.json && node ./scripts/format-api-docs.mjs && prettier --write \"docs/api/**/*.md\" --config ../../prettier.config.js",
         "docs:dev": "pnpm --silent run docs && vitepress dev docs --port 3333 --open",
         "docs:build": "pnpm --silent run docs && vitepress build docs",
         "docs:preview": "vitepress preview docs",
-        "build": "pnpm run docs",
+        "typecheck": "tsc --noEmit",
+        "build": "pnpm run typecheck",
         "lint": "eslint . --config ../../eslint.config.js",
         "lint:fix": "eslint . --config ../../eslint.config.js --fix",
         "format": "prettier --write . --config ../../prettier.config.js"

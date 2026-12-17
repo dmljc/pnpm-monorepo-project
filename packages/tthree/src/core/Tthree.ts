@@ -1,11 +1,5 @@
-import {
-    Box3,
-    EquirectangularReflectionMapping,
-    Mesh,
-    Vector3,
-    type Object3D,
-} from "three";
-import { CAMERA_DEFAULTS, SCENE_DEFAULTS } from "../config/constants";
+import { Mesh, type Object3D } from "three";
+import { CAMERA_DEFAULTS } from "../config/defaults";
 import type Stats from "three/addons/libs/stats.module.js";
 import { RenderEngine } from "./RenderEngine";
 import { SceneManager } from "./SceneManager";
@@ -16,7 +10,9 @@ import { LifecycleManager } from "../managers/LifecycleManager";
 import { ResizeManager } from "../managers/ResizeManager";
 import { AnimationManager } from "../managers/AnimationManager";
 import { AssetLoadManager } from "../managers/AssetLoadManager";
-import { PerformancePanel } from "./PerformancePanel";
+import { PerformanceManager } from "../managers/PerformanceManager";
+import { loadEnvironment } from "../managers/loadEnvironment";
+import { validateOptions } from "../config/validators";
 
 /**
  * Three.js 应用入口
@@ -59,6 +55,7 @@ import { PerformancePanel } from "./PerformancePanel";
  *         decoderPath: "/draco/",
  *     },
  *     mergeMeshesByMaterial: true,
+ *     releaseGeometryCpu: false, // 默认保留顶点数据，支持射线拾取和上下文恢复。
  *
  *     // 调试与性能监测
  *     helpers: ["grid", "axes"],
@@ -106,14 +103,12 @@ export class Tthree {
     /** 资源加载管理器实例 */
     private assetLoadManager: AssetLoadManager | undefined;
 
+    private readonly monitors = new PerformanceManager();
+
     /** Stats 性能监测实例 */
-    public stats: Stats | undefined;
-
-    /** 使进行中的 Stats 动态加载在销毁后失效 */
-    private statsMountId: number = 0;
-
-    /** 性能面板实例 */
-    private performancePanel: PerformancePanel | undefined;
+    public get stats(): Stats | undefined {
+        return this.monitors.stats;
+    }
 
     /** 挂载容器 */
     private container: HTMLElement;
@@ -128,11 +123,7 @@ export class Tthree {
      */
     constructor(config: TthreeConfig) {
         this.container = config.container;
-        for (const key of ["helpers", "performance"] as const) {
-            if (config[key] !== undefined && !Array.isArray(config[key])) {
-                throw new TypeError(`${key} 必须为数组`);
-            }
-        }
+        validateOptions(config);
         this.initOptions = { ...config };
 
         // 初始化生命周期管理器
@@ -233,95 +224,18 @@ export class Tthree {
             config,
         );
 
-        // Stats 按需加载，避免内核静态依赖 three/addons
-        if (config.performance?.includes("stats") && this.renderer) {
-            this.mountStats();
-        }
-
-        if (config.performance?.includes("panel") && this.renderer) {
-            this.performancePanel = new PerformancePanel();
-            this.performancePanel.mount();
-            this.animationManager.setPerformancePanel(this.performancePanel);
-        }
-
+        this.monitors.mount(config.performance, this.animationManager);
         this.lifecycleManager.setInitialized(true);
-        void this.loadEnvironment(config);
+        void loadEnvironment(
+            this.sceneManager,
+            config.environment,
+            this.lifecycleManager,
+            () => this.invalidate(),
+        );
 
         // 启动渲染循环
         this.animate();
 
-        return this;
-    }
-
-    /** 异步加载 HDR；Three.js 对等距柱状环境贴图自动执行 PMREM 预过滤。 */
-    private async loadEnvironment(config: TthreeConfig): Promise<void> {
-        const scene = this.scene;
-        const { environment } = config;
-        if (!scene || environment?.enabled === false) return;
-        const defaults = SCENE_DEFAULTS.ENVIRONMENT;
-        const url = environment?.url ?? defaults.url;
-        try {
-            const { HDRLoader } =
-                await import("three/addons/loaders/HDRLoader.js");
-            if (scene !== this.scene) return;
-            const texture = await new HDRLoader().loadAsync(url);
-            if (scene !== this.scene) {
-                texture.dispose();
-                return;
-            }
-            texture.mapping = EquirectangularReflectionMapping;
-            scene.environment = texture;
-            scene.environmentIntensity =
-                environment?.intensity ?? defaults.intensity;
-            if (url === defaults.url && scene.environmentIntensity > 0) {
-                this.sceneManager.applySkyLighting();
-            }
-            if (environment?.background) scene.background = texture;
-            this.addDisposer(() => texture.dispose());
-            this.invalidate();
-        } catch (error) {
-            if (scene === this.scene) {
-                console.warn(
-                    "[Tthree] HDR 加载失败，保留原有灯光：",
-                    url,
-                    error,
-                );
-            }
-        }
-    }
-
-    /**
-     * 按需挂载 Stats。动态导入完成时如果应用已销毁，则不再插入 DOM。
-     */
-    private mountStats(): void {
-        const mountId = ++this.statsMountId;
-
-        void import("three/addons/libs/stats.module.js").then(
-            ({ default: Stats }) => {
-                if (
-                    mountId !== this.statsMountId ||
-                    !this.lifecycleManager.isInitialized()
-                ) {
-                    return;
-                }
-
-                this.stats = new Stats();
-                document.body.appendChild(this.stats.dom);
-                this.animationManager?.setStats(this.stats);
-            },
-        );
-    }
-
-    /**
-     * 一键启动：初始化 + 开始渲染循环。
-     *
-     * @remarks
-     * 常见页面只需要调用 {@link Tthree.init} 即可（init 内部会自动启动渲染循环）。
-     *
-     * @deprecated 请直接使用 {@link Tthree.init}
-     */
-    public start(): this {
-        this.init();
         return this;
     }
 
@@ -441,7 +355,7 @@ export class Tthree {
      * 未初始化时会自动 init；内置错误处理，失败返回 null。
      *
      * @param url - 模型文件 URL
-     * @param autoAddToScene - 是否自动添加到场景（默认 true）
+     * @param autoAddToScene - 是否自动添加到场景，默认 `true`
      * @returns 加载结果，失败时返回 null
      * @example
      * ```typescript
@@ -471,8 +385,9 @@ export class Tthree {
 
         const manager = this.getAssetLoadManager();
         const result = await manager.loadModel(url, autoAddToScene);
+        if (manager !== this.assetLoadManager) return null;
         if (result && autoAddToScene) {
-            this.performancePanel?.trackModel(result);
+            this.monitors.panel?.trackModel(result);
             this.sceneManager.noteShadowContent(result.model);
             this.invalidate();
         }
@@ -485,8 +400,8 @@ export class Tthree {
      * 部分失败不影响其余模型；成功项可按需自动入景。
      *
      * @param urls - 模型文件 URL 数组
-     * @param autoAddToScene - 是否自动添加到场景（默认 true）
-     * @returns Promise<ModelLoadResult[]> 成功加载的模型结果数组
+     * @param autoAddToScene - 是否自动添加到场景，默认 `true`
+     * @returns 成功加载的模型结果数组
      *
      * @example
      * ```typescript
@@ -512,9 +427,10 @@ export class Tthree {
 
         const manager = this.getAssetLoadManager();
         const results = await manager.loadModels(urls, autoAddToScene);
+        if (manager !== this.assetLoadManager) return [];
         if (autoAddToScene && results.length) {
             for (const result of results)
-                this.performancePanel?.trackModel(result);
+                this.monitors.panel?.trackModel(result);
             this.sceneManager.noteShadowContent(
                 ...results.map((result) => result.model),
             );
@@ -563,41 +479,13 @@ export class Tthree {
      * 将相机取景到指定对象，适用于单体模型预览。
      *
      * @param object - 需要完整显示的对象
-     * @param padding - 取景留白系数，默认 1.35
+     * @param padding - 取景留白系数，默认 `1.35`
      */
     public fitCameraToObject(
         object: Object3D,
         padding: number = CAMERA_DEFAULTS.FIT_PADDING,
     ): this {
-        const camera = this.camera;
-        if (!camera) return this;
-
-        object.updateWorldMatrix(true, true);
-        const bounds = new Box3().setFromObject(object);
-        if (bounds.isEmpty()) return this;
-
-        const center = bounds.getCenter(new Vector3());
-        const size = bounds.getSize(new Vector3());
-        const radius =
-            Math.max(size.length() * 0.5, 0.01) * Math.max(padding, 1);
-        const halfFov = (camera.fov * Math.PI) / 360;
-        const distance = radius / Math.sin(halfFov);
-
-        camera.position.set(
-            center.x + distance * 0.45,
-            center.y + distance * 0.3,
-            center.z + distance,
-        );
-        camera.near = Math.max(distance / 1000, 0.001);
-        camera.far = Math.max(distance * 10, camera.near + 1);
-        camera.lookAt(center);
-        camera.updateProjectionMatrix();
-
-        if (this.controls) {
-            this.controls.target.copy(center);
-            this.controls.update();
-        }
-
+        this.cameraController.fitToObject(object, padding);
         this.invalidate();
         return this;
     }
@@ -673,7 +561,6 @@ export class Tthree {
      */
     public dispose(): void {
         this.lifecycleManager.setInitialized(false);
-        this.statsMountId += 1;
 
         this.stop();
 
@@ -698,20 +585,11 @@ export class Tthree {
             this.assetLoadManager = undefined;
         }
 
-        // 销毁 Stats
-        if (this.stats) {
-            this.stats.dom.remove();
-            this.stats = undefined;
-        }
-
-        if (this.performancePanel) {
-            this.performancePanel.dispose();
-            this.performancePanel = undefined;
-        }
+        this.monitors.dispose();
 
         // 释放核心模块
-        this.renderEngine.dispose();
-        this.sceneManager.dispose();
         this.cameraController.dispose();
+        this.sceneManager.dispose();
+        this.renderEngine.dispose();
     }
 }
