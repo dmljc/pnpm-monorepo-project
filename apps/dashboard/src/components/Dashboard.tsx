@@ -53,7 +53,7 @@ export default function Dashboard() {
         const container = containerRef.current;
         if (!container) return;
 
-        const app = new Tthree({ container, performance: [] });
+        const app = new Tthree({ container, performance: ['stats', 'panel'] });
         app.init();
         void app.loadModel(selection.url, {
             fitCamera: selection.fitCamera,
