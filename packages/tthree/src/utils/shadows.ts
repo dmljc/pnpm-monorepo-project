@@ -1,7 +1,7 @@
 /**
  * 阴影工具
  *
- * 提供阴影贴图尺寸钳制、模型阴影开关与方向光范围适配
+ * 提供模型阴影开关与方向光范围适配
  */
 import {
     BackSide,
@@ -16,24 +16,6 @@ import {
     type Object3D,
 } from "three";
 import { SCENE_DEFAULTS } from "../config/constants";
-
-/**
- * 选择最接近的可用阴影贴图边长
- *
- * @param size - 业务传入的边长
- * @returns 可用的阴影贴图边长
- */
-export function clampShadowMapSize(size?: number): number {
-    const { mapSize, mapSizeMin, mapSizeMax } = SCENE_DEFAULTS.SHADOW;
-    if (!Number.isFinite(size) || size == null) return mapSize;
-    const clamped = Math.min(
-        mapSizeMax,
-        Math.max(mapSizeMin, Math.round(size)),
-    );
-    let edge: number = mapSizeMin;
-    while (edge < mapSizeMax && clamped > edge * 1.5) edge *= 2;
-    return edge;
-}
 
 /**
  * 让网格接收阴影。不透明网格同时投射阴影。

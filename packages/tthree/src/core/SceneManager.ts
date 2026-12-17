@@ -17,9 +17,9 @@ import {
     SCENE_DEFAULTS,
     GRID_DEFAULTS,
     AXES_DEFAULTS,
+    SHADOW_MAP_SIZE_LEVELS,
 } from "../config/constants";
 import {
-    clampShadowMapSize,
     disposeObject,
     enableObjectShadows,
     fitDirectionalShadow,
@@ -28,20 +28,10 @@ import {
 /**
  * 场景管理器配置
  */
-export interface SceneManagerConfig {
-    /** 是否显示网格 */
-    showGrid?: boolean;
-    /** 是否显示坐标轴 */
-    showAxes?: boolean;
-    /** 是否启用实时阴影 */
-    enableShadows?: boolean;
-    /** 阴影贴图边长，1024–8192 */
-    shadowMapSize?: number;
-    /** 是否显示方向光 Helper */
-    showLightHelper?: boolean;
-    /** 是否显示阴影相机 Helper */
-    showShadowHelper?: boolean;
-}
+export type SceneManagerConfig = Pick<
+    import("./interface").TthreeConfig,
+    "helpers" | "shadows"
+>;
 
 /**
  * 场景管理器
@@ -53,8 +43,7 @@ export interface SceneManagerConfig {
  * import { SceneManager } from 'tthree';
  *
  * const manager = new SceneManager({
- *   showGrid: true,
- *   showAxes: true
+ *   helpers: ["grid", "axes"]
  * });
  *
  * // 创建场景
@@ -73,7 +62,7 @@ export class SceneManager {
     public scene: Scene | undefined;
 
     /** 场景配置 */
-    private config: SceneManagerConfig;
+    private readonly config: SceneManagerConfig & { shadows: number };
 
     private ambientLight?: AmbientLight | HemisphereLight;
 
@@ -82,18 +71,6 @@ export class SceneManager {
 
     /** 已加载内容的包围盒，加载后用来摆一次阴影 */
     private contentBox: Box3 | undefined;
-
-    /** 是否启用实时阴影 */
-    private readonly enableShadows: boolean;
-
-    /** 阴影贴图边长 */
-    private readonly shadowMapSize: number;
-
-    /** 是否显示方向光 Helper */
-    private readonly showLightHelper: boolean;
-
-    /** 是否显示阴影相机 Helper */
-    private readonly showShadowHelper: boolean;
 
     /** 方向光 Helper */
     private lightHelper: DirectionalLightHelper | undefined;
@@ -107,11 +84,13 @@ export class SceneManager {
      * @param config - 场景管理器配置
      */
     constructor(config: SceneManagerConfig = {}) {
-        this.config = config;
-        this.enableShadows = config.enableShadows === true;
-        this.shadowMapSize = clampShadowMapSize(config.shadowMapSize);
-        this.showLightHelper = config.showLightHelper === true;
-        this.showShadowHelper = config.showShadowHelper === true;
+        const { shadows = SCENE_DEFAULTS.SHADOW.mapSize } = config;
+        if (!SHADOW_MAP_SIZE_LEVELS.some((size) => size === shadows)) {
+            throw new RangeError(
+                `shadows 必须为 ${SHADOW_MAP_SIZE_LEVELS.join("、")}`,
+            );
+        }
+        this.config = { ...config, shadows };
     }
 
     /**
@@ -143,7 +122,7 @@ export class SceneManager {
      *
      * @returns 配置好的场景实例
      */
-    public createScene(): Scene {
+    public createScene(maxTextureSize = Infinity): Scene {
         const scene = new Scene();
         scene.background = new Color(SCENE_DEFAULTS.BACKGROUND);
 
@@ -154,16 +133,14 @@ export class SceneManager {
         );
         scene.add(this.ambientLight);
 
-        // 方向光负责主照明。阴影按需开启，模型进来后再按包围盒摆一次范围。
+        // 方向光负责主照明。阴影按需更新，模型进来后再按包围盒摆一次范围。
         const directionalLight = new DirectionalLight(
             0xffffff,
             SCENE_DEFAULTS.SHADOW.directionalIntensity,
         );
-        directionalLight.castShadow = this.enableShadows;
-        directionalLight.shadow.mapSize.set(
-            this.shadowMapSize,
-            this.shadowMapSize,
-        );
+        directionalLight.castShadow = true;
+        const size = Math.min(this.config.shadows, maxTextureSize);
+        directionalLight.shadow.mapSize.set(size, size);
         directionalLight.shadow.bias = SCENE_DEFAULTS.SHADOW.bias;
         // 轻微软化投影边缘，保留阴影中的材质细节。
         directionalLight.shadow.radius = 1.5;
@@ -176,11 +153,11 @@ export class SceneManager {
         this.refreshLightHelpers();
 
         // 添加网格和坐标轴（根据配置）
-        if (this.config.showGrid) {
+        if (this.config.helpers?.includes("grid")) {
             scene.add(this.createGrid());
         }
 
-        if (this.config.showAxes) {
+        if (this.config.helpers?.includes("axes")) {
             scene.add(this.createAxes());
         }
 
@@ -221,7 +198,7 @@ export class SceneManager {
             this.shadowCameraHelper = undefined;
         }
 
-        if (this.showLightHelper) {
+        if (this.config.helpers?.includes("light")) {
             let size = 5;
             if (this.contentBox && !this.contentBox.isEmpty()) {
                 size = Math.max(
@@ -238,7 +215,7 @@ export class SceneManager {
             this.scene.add(this.lightHelper);
         }
 
-        if (this.showShadowHelper && this.enableShadows) {
+        if (this.config.helpers?.includes("shadow")) {
             this.shadowCameraHelper = new CameraHelper(
                 this.directionalLight.shadow.camera,
             );
@@ -264,9 +241,7 @@ export class SceneManager {
             throw new Error("场景未初始化，无法添加网格");
         }
 
-        if (this.enableShadows) {
-            enableObjectShadows(mesh);
-        }
+        enableObjectShadows(mesh);
         this.scene.add(mesh);
         this.noteShadowContent(mesh);
     }
@@ -274,20 +249,19 @@ export class SceneManager {
     /**
      * 把新加入的模型并进阴影包围范围。
      *
-     * @param root - 模型或网格
+     * @param roots - 模型或网格
      */
-    public noteShadowContent(root: Object3D): void {
-        root.updateWorldMatrix(true, true);
-        const box = new Box3().setFromObject(root);
-        if (box.isEmpty()) return;
-
-        if (this.contentBox) {
-            this.contentBox.union(box);
-        } else {
-            this.contentBox = box.clone();
+    public noteShadowContent(...roots: Object3D[]): void {
+        const box = new Box3();
+        for (const root of roots) {
+            root.updateWorldMatrix(true, false);
+            box.expandByObject(root);
         }
+        if (box.isEmpty()) return;
+        if (this.contentBox) this.contentBox.union(box);
+        else this.contentBox = box;
 
-        if (this.enableShadows && this.directionalLight) {
+        if (this.directionalLight) {
             fitDirectionalShadow(this.directionalLight, this.contentBox);
         }
         // 包围盒变化后按场景尺度重建灯光 Helper，并刷新阴影相机框
@@ -301,16 +275,16 @@ export class SceneManager {
      * @returns 是否已成功标记
      */
     public updateShadows(): boolean {
-        if (!this.enableShadows || !this.directionalLight?.castShadow) {
+        if (!this.directionalLight?.castShadow) {
             return false;
         }
         this.directionalLight.shadow.needsUpdate = true;
         return true;
     }
 
-    /** 当前是否启用了实时阴影 */
+    /** 当前是否启用了按需阴影 */
     public getEnableShadows(): boolean {
-        return this.enableShadows;
+        return this.directionalLight?.castShadow ?? false;
     }
 
     /**

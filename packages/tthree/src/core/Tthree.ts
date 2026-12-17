@@ -5,7 +5,7 @@ import {
     Vector3,
     type Object3D,
 } from "three";
-import { SCENE_DEFAULTS, type PixelRatio } from "../config/constants";
+import { CAMERA_DEFAULTS, SCENE_DEFAULTS } from "../config/constants";
 import type Stats from "three/addons/libs/stats.module.js";
 import { RenderEngine } from "./RenderEngine";
 import { SceneManager } from "./SceneManager";
@@ -21,25 +21,67 @@ import { PerformancePanel } from "./PerformancePanel";
 /**
  * Three.js 应用入口
  *
- * 负责应用的创建、初始化、渲染循环、模型加载与销毁
- *  ## 使用示例
+ * 负责应用的创建、初始化、渲染循环、模型加载与销毁。
+ *
  * @example
+ * 除 `container` 外，其余配置均可按需省略。请将模型和 Draco 解码器路径替换为实际部署地址。
+ *
  * ```typescript
- * // 1. 创建实例
+ * import { Tthree } from "tthree";
+ *
+ * const container = document.getElementById("canvas-container");
+ * if (!container) throw new Error("未找到场景容器");
+ *
  * const app = new Tthree({
- *   container: document.getElementById('canvas-container'),
- *   showGrid: true,
- *   showAxes: true
+ *     // 容器元素
+ *     container,
+ *
+ *     // 渲染配置
+ *     pixelRatio: 2,
+ *     antialias: true,
+ *     shadows: 4096,
+ *     gtao: true,
+ *     interactionCulling: true,
+ *
+ *     // 控制器
+ *     controls: true,
+ *
+ *     // 环境配置
+ *     environment: {
+ *         enabled: true,
+ *         intensity: 0.08,
+ *         background: false,
+ *     },
+ *
+ *     // 模型加载
+ *     draco: {
+ *         enabled: true,
+ *         decoderPath: "/draco/",
+ *     },
+ *     mergeMeshesByMaterial: true,
+ *
+ *     // 调试与性能监测
+ *     helpers: ["grid", "axes"],
+ *     performance: ["stats", "panel"],
+ *
+ *     // 加载事件
+ *     onLoadStart: (url) => console.log("开始加载：", url),
+ *     onLoadProgress: (progress) => console.log(`加载进度：${progress.progress}%`),
+ *     onLoadComplete: () => console.log("模型加载完成"),
+ *     onLoadError: (url, error) => console.error("加载失败：", url, error),
+ *
+ *     // 页面恢复可见时同步业务状态
+ *     onVisibilityResume: (signal) => {
+ *         // 异步请求可传入 signal，提交结果前检查 signal.aborted。
+ *     },
  * });
  *
- * // 2. 初始化
+ * // 初始化并启动渲染循环
  * app.init();
+ * await app.loadModel("/models/character.glb");
  *
- * // 3. 加载模型（新增）
- * const result = await app.loadModel('/models/character.glb');
- *
- * // 4. 清理资源
- * app.dispose();
+ * // 在组件卸载或场景不再使用时调用：
+ * // app.dispose();
  * ```
  */
 export class Tthree {
@@ -77,7 +119,7 @@ export class Tthree {
     private container: HTMLElement;
 
     /** 初始化配置缓存（用于延迟初始化） */
-    private initOptions: TthreeConfig | undefined;
+    private readonly initOptions: TthreeConfig;
 
     /**
      * 创建 Tthree 实例
@@ -86,34 +128,38 @@ export class Tthree {
      */
     constructor(config: TthreeConfig) {
         this.container = config.container;
-        this.initOptions = config;
+        for (const key of ["helpers", "performance"] as const) {
+            if (config[key] !== undefined && !Array.isArray(config[key])) {
+                throw new TypeError(`${key} 必须为数组`);
+            }
+        }
+        this.initOptions = { ...config };
 
         // 初始化生命周期管理器
         this.lifecycleManager = new LifecycleManager();
 
         // 初始化场景管理器
         this.sceneManager = new SceneManager({
-            showGrid: config.showGrid,
-            showAxes: config.showAxes,
-            enableShadows: config.enableShadows,
-            shadowMapSize: config.shadowMapSize,
-            showLightHelper: config.showLightHelper,
-            showShadowHelper: config.showShadowHelper,
+            helpers: config.helpers,
+            shadows: config.shadows,
         });
 
         // 初始化相机控制器
         const containerSize = this.getContainerSize();
         this.cameraController = new CameraController({
             containerSize,
-            camera: config.camera,
             controls: config.controls,
-            showCameraHelper: config.showCameraHelper,
+            showCameraHelper: config.helpers?.includes("camera"),
         });
 
         // 初始化渲染引擎
         this.renderEngine = new RenderEngine({
             container: config.container,
             pixelRatio: config.pixelRatio,
+            renderer: config.renderer,
+            antialias: config.antialias,
+            gtao: config.gtao,
+            interactionCulling: config.interactionCulling,
         });
     }
 
@@ -146,33 +192,17 @@ export class Tthree {
             return this;
         }
 
-        if (!this.initOptions) {
-            throw new Error("初始化失败：缺少必要的配置参数");
-        }
-
         const config = this.initOptions;
 
         // 初始化场景
-        this.sceneManager.createScene();
+        const renderer = this.renderEngine.createRenderer();
+        this.sceneManager.createScene(renderer.capabilities.maxTextureSize);
 
         // 初始化相机
         if (!config.camera) {
             this.cameraController.createCamera();
         } else {
             this.cameraController.camera = config.camera;
-        }
-
-        // 初始化渲染器
-        if (!config.renderer) {
-            this.renderEngine.createRenderer({
-                container: config.container,
-                antialias: config.antialias,
-                enableShadows: config.enableShadows,
-            });
-        } else {
-            this.renderEngine.renderer = config.renderer;
-            config.renderer.shadowMap.enabled = config.enableShadows === true;
-            this.container.appendChild(config.renderer.domElement);
         }
 
         // 先按当前容器应用尺寸与像素比，不依赖 ResizeObserver 首次回调时机。
@@ -204,11 +234,11 @@ export class Tthree {
         );
 
         // Stats 按需加载，避免内核静态依赖 three/addons
-        if (config.showStats && this.renderer) {
+        if (config.performance?.includes("stats") && this.renderer) {
             this.mountStats();
         }
 
-        if (config.showPerformancePanel && this.renderer) {
+        if (config.performance?.includes("panel") && this.renderer) {
             this.performancePanel = new PerformancePanel();
             this.performancePanel.mount();
             this.animationManager.setPerformancePanel(this.performancePanel);
@@ -226,9 +256,10 @@ export class Tthree {
     /** 异步加载 HDR；Three.js 对等距柱状环境贴图自动执行 PMREM 预过滤。 */
     private async loadEnvironment(config: TthreeConfig): Promise<void> {
         const scene = this.scene;
-        if (!scene || config.environment === false) return;
+        const { environment } = config;
+        if (!scene || environment?.enabled === false) return;
         const defaults = SCENE_DEFAULTS.ENVIRONMENT;
-        const url = config.environment ?? defaults.url;
+        const url = environment?.url ?? defaults.url;
         try {
             const { HDRLoader } =
                 await import("three/addons/loaders/HDRLoader.js");
@@ -241,11 +272,11 @@ export class Tthree {
             texture.mapping = EquirectangularReflectionMapping;
             scene.environment = texture;
             scene.environmentIntensity =
-                config.environmentIntensity ?? defaults.intensity;
+                environment?.intensity ?? defaults.intensity;
             if (url === defaults.url && scene.environmentIntensity > 0) {
                 this.sceneManager.applySkyLighting();
             }
-            if (config.environmentBackground) scene.background = texture;
+            if (environment?.background) scene.background = texture;
             this.addDisposer(() => texture.dispose());
             this.invalidate();
         } catch (error) {
@@ -396,24 +427,8 @@ export class Tthree {
      */
     private getAssetLoadManager(): AssetLoadManager {
         if (!this.assetLoadManager) {
-            const config = this.initOptions;
             this.assetLoadManager = new AssetLoadManager(
-                {
-                    enableDraco: config?.enableDraco,
-                    dracoDecoderPath: config?.dracoDecoderPath,
-                    onLoadProgress: config?.onLoadProgress,
-                    onLoadComplete: () => {
-                        // 先调用用户的回调（如果有）
-                        config?.onLoadComplete?.();
-                        // 未提供完成回调时自动确保渲染循环在跑
-                        if (!config?.onLoadComplete) {
-                            this.animate();
-                        }
-                    },
-                    onLoadError: config?.onLoadError,
-                    mergeMeshesByMaterial: config?.mergeMeshesByMaterial,
-                    enableShadows: config?.enableShadows,
-                },
+                this.initOptions,
                 () => this.scene,
             );
         }
@@ -497,13 +512,12 @@ export class Tthree {
 
         const manager = this.getAssetLoadManager();
         const results = await manager.loadModels(urls, autoAddToScene);
-        for (const result of results) {
-            if (autoAddToScene) {
-                this.performancePanel?.trackModel(result);
-                this.sceneManager.noteShadowContent(result.model);
-            }
-        }
         if (autoAddToScene && results.length) {
+            for (const result of results)
+                this.performancePanel?.trackModel(result);
+            this.sceneManager.noteShadowContent(
+                ...results.map((result) => result.model),
+            );
             this.invalidate();
         }
         return results;
@@ -523,7 +537,7 @@ export class Tthree {
     }
 
     /** 设置固定渲染像素比并请求重绘，无需重建场景。 */
-    public setPixelRatio(pixelRatio: PixelRatio): this {
+    public setPixelRatio(pixelRatio: number): this {
         this.renderEngine.setPixelRatio(pixelRatio);
         return this.invalidate();
     }
@@ -551,7 +565,10 @@ export class Tthree {
      * @param object - 需要完整显示的对象
      * @param padding - 取景留白系数，默认 1.35
      */
-    public fitCameraToObject(object: Object3D, padding = 1.35): this {
+    public fitCameraToObject(
+        object: Object3D,
+        padding: number = CAMERA_DEFAULTS.FIT_PADDING,
+    ): this {
         const camera = this.camera;
         if (!camera) return this;
 

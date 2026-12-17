@@ -1,3 +1,4 @@
+import { INTERACTION_DEFAULTS } from "../config/constants";
 import type { WebGLRenderer } from "three";
 
 /** 仅统计交互帧耗时，排除静止补绘和 GTAO。 */
@@ -8,7 +9,7 @@ export class InteractionBudget {
 
     private record(samples: number[], ms: number): void {
         samples.push(ms);
-        if (samples.length > 60) samples.shift();
+        if (samples.length > INTERACTION_DEFAULTS.SAMPLE_SIZE) samples.shift();
     }
 
     /** 最近 60 个有效交互样本的 CPU / GPU 平均耗时（毫秒）。 */

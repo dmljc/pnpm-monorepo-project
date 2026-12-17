@@ -1,3 +1,4 @@
+import { INTERACTION_DEFAULTS } from "../config/constants";
 import { InteractionBudget } from "../core/InteractionBudget";
 import { watchVisibility } from "./LifecycleManager";
 import type { Scene, PerspectiveCamera } from "three";
@@ -55,17 +56,17 @@ export class AnimationManager {
 
     /** 等待输入结束且阻尼停稳，避免慢帧间隙反复触发补绘。 */
     private deferQuality(): void {
-        this.restoreQualityAt = performance.now() + 250;
+        this.restoreQualityAt =
+            performance.now() + INTERACTION_DEFAULTS.RESTORE_DELAY_MS;
     }
 
     private restoreQualityAt = 0;
+    private cameraChanged = false;
 
     /** 相机变化时标记脏帧并通知性能面板 */
     private readonly onCameraChange = (): void => {
-        if (
-            this.renderEngine.isGTAOEnabled ||
-            this.renderEngine.adaptiveInteraction
-        ) {
+        this.cameraChanged = true;
+        if (this.renderEngine.needsQualityRestore) {
             this.deferQuality();
         }
         this.performancePanel?.noteCameraChange();
@@ -233,13 +234,14 @@ export class AnimationManager {
             this.invalidate();
         }
 
-        this.budget.pollGPU();
+        if (this.performancePanel) this.budget.pollGPU();
         const rendered = this.dirty;
         if (rendered) {
             this.dirty = false;
             const renderer = this.renderEngine.renderer;
             const moving = this.restoreQualityAt !== 0;
-            const sample = moving && !!this.performancePanel;
+            const sample = this.cameraChanged && !!this.performancePanel;
+            this.cameraChanged = false;
             if (renderer && sample) this.budget.beginFrame(renderer);
             try {
                 this.renderEngine.render(scene, camera, moving);
@@ -303,6 +305,7 @@ export class AnimationManager {
      */
     public stop(): void {
         this.interacting = false;
+        this.cameraChanged = false;
         this.restoreQualityAt = 0;
         this.stopWatchingVisibility?.();
         this.stopWatchingVisibility = undefined;

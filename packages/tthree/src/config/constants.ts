@@ -2,13 +2,26 @@ import { ACESFilmicToneMapping } from "three";
 
 /** 支持的固定渲染像素比。 */
 export const PIXEL_RATIO_LEVELS = [1, 1.5, 2] as const;
-export type PixelRatio = (typeof PIXEL_RATIO_LEVELS)[number];
 
-/**
- * 默认常量配置
- *
- * 渲染器、相机、控制器、场景、网格与坐标轴的默认参数
- */
+export const SHADOW_MAP_SIZE_LEVELS = [1024, 2048, 4096, 8192] as const;
+
+export const GTAO_DEFAULTS = {
+    material: {
+        screenSpaceRadius: true,
+        radius: 0.18,
+        thickness: 0.12,
+        samples: 30,
+    },
+    intensity: 0.36,
+} as const;
+
+export const INTERACTION_DEFAULTS = {
+    RESTORE_DELAY_MS: 250,
+    MIN_MESH_PIXELS: 2,
+    SAMPLE_SIZE: 60,
+} as const;
+
+export const DEFAULT_DRACO_PATH = "https://www.gstatic.com/draco/v1/decoders/";
 
 /**
  * 渲染器默认配置
@@ -36,6 +49,7 @@ export const RENDERER_DEFAULTS = {
  * 相机默认配置
  */
 export const CAMERA_DEFAULTS = {
+    FIT_PADDING: 1.35,
     /** 透视相机参数 */
     PERSPECTIVE: {
         fov: 75,
@@ -87,12 +101,7 @@ export const SCENE_DEFAULTS = {
      * 模型加载后按包围盒摆一次光源和阴影范围。
      */
     SHADOW: {
-        /** 孪生大屏默认分辨率，可配 1024–8192 */
-        mapSize: 1024,
-        /** 阴影贴图边长下限 */
-        mapSizeMin: 1024,
-        /** 阴影贴图边长上限 */
-        mapSizeMax: 8192,
+        mapSize: 4096,
         /** 大场景采用较强侧向主光，增强接触阴影层次 */
         directionalIntensity: 2.2,
         /** 环境光强度（浅色背景上宜偏低） */

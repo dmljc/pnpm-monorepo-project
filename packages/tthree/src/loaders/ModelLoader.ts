@@ -1,3 +1,5 @@
+import { DEFAULT_DRACO_PATH } from "../config/constants";
+import type { ModelOptions } from "../core/interface";
 import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
 import { Group, Object3D } from "three";
 import type { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
@@ -73,25 +75,7 @@ export interface ModelLoadProgress {
 /**
  * 模型加载配置选项
  */
-export interface ModelLoaderConfig {
-    /** 是否启用 Draco 压缩 */
-    enableDraco?: boolean;
-    /** Draco 解码器路径 */
-    dracoDecoderPath?: string;
-    /** 加载开始回调 */
-    onLoadStart?: (url: string) => void;
-    /** 加载进度回调 */
-    onProgress?: (progress: ModelLoadProgress) => void;
-    /** 加载完成回调 */
-    onLoadComplete?: () => void;
-    /** 加载错误回调 */
-    onLoadError?: (url: string, error: Error) => void;
-    /**
-     * 加载后按材质合并网格（默认 true）。
-     * 透明网格保持独立。存在蒙皮时跳过整棵模型。
-     */
-    mergeMeshesByMaterial?: boolean;
-}
+export type ModelLoaderConfig = ModelOptions;
 
 /**
  * 模型加载结果
@@ -129,7 +113,7 @@ export interface ModelLoadResult {
  * ### 带进度回调
  * ```typescript
  * const modelLoader = new ModelLoader({
- *   onProgress: (progress) => {
+ *   onLoadProgress: (progress) => {
  *     console.log(`加载进度: ${progress.progress}%`);
  *   }
  * });
@@ -138,8 +122,7 @@ export interface ModelLoadResult {
  * ### 启用 Draco 压缩
  * ```typescript
  * const modelLoader = new ModelLoader({
- *   enableDraco: true,
- *   dracoDecoderPath: '/draco/'
+ *   draco: { enabled: true, decoderPath: '/draco/' }
  * });
  * ```
  */
@@ -177,7 +160,7 @@ export class ModelLoader {
             },
             onProgress: (progress: LoadingProgress) => {
                 // 调用用户的进度回调
-                config.onProgress?.({
+                config.onLoadProgress?.({
                     url: progress.url,
                     loaded: progress.loaded,
                     total: progress.total,
@@ -196,8 +179,10 @@ export class ModelLoader {
         const manager = this.loadingManager.getManager();
         this.gltfLoader = new GLTFLoader(manager);
 
-        if (config.enableDraco) {
-            this.dracoReady = this.setupDracoLoader(config.dracoDecoderPath);
+        if (config.draco?.enabled) {
+            this.dracoReady = this.setupDracoLoader(
+                config.draco.decoderPath ?? DEFAULT_DRACO_PATH,
+            );
         }
     }
 
@@ -206,15 +191,13 @@ export class ModelLoader {
      *
      * @param decoderPath - Draco 解码器路径
      */
-    private async setupDracoLoader(decoderPath?: string): Promise<void> {
+    private async setupDracoLoader(decoderPath: string): Promise<void> {
         const { DRACOLoader } =
             await import("three/addons/loaders/DRACOLoader.js");
         this.dracoLoader = new DRACOLoader();
 
         // 设置解码器路径
-        const path =
-            decoderPath || "https://www.gstatic.com/draco/v1/decoders/";
-        this.dracoLoader.setDecoderPath(path);
+        this.dracoLoader.setDecoderPath(decoderPath);
 
         // 配置 GLTF 加载器使用 Draco
         this.gltfLoader.setDRACOLoader(this.dracoLoader);

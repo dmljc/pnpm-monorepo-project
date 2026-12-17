@@ -235,7 +235,7 @@ scene.add(result.model);
 
 ```typescript
 const modelLoader = new ModelLoader({
-    onProgress: (progress) => {
+    onLoadProgress: (progress) => {
         console.log(`加载进度: ${progress.progress}%`);
     },
 });
@@ -245,8 +245,7 @@ const modelLoader = new ModelLoader({
 
 ```typescript
 const modelLoader = new ModelLoader({
-    enableDraco: true,
-    dracoDecoderPath: "/draco/",
+    draco: { enabled: true, decoderPath: "/draco/" },
 });
 ```
 
@@ -454,7 +453,7 @@ new ModelLoader(config?): ModelLoader;
 
 ###### config?
 
-[`ModelLoaderConfig`](#modelloaderconfig) = `{}`
+[`ModelOptions`](index.md#modeloptions) = `{}`
 
 模型加载器配置选项
 
@@ -680,125 +679,6 @@ progress: number;
 
 ---
 
-<a id="modelloaderconfig"></a>
-
-### ModelLoaderConfig
-
-模型加载配置选项
-
-#### Properties
-
-<a id="enabledraco"></a>
-
-##### enableDraco?
-
-```ts
-enableDraco?: boolean;
-```
-
-是否启用 Draco 压缩
-
-<a id="dracodecoderpath"></a>
-
-##### dracoDecoderPath?
-
-```ts
-dracoDecoderPath?: string;
-```
-
-Draco 解码器路径
-
-<a id="onloadstart"></a>
-
-##### onLoadStart?
-
-```ts
-onLoadStart?: (url) => void;
-```
-
-加载开始回调
-
-###### Parameters
-
-###### url
-
-`string`
-
-###### Returns
-
-`void`
-
-<a id="onprogress-1"></a>
-
-##### onProgress?
-
-```ts
-onProgress?: (progress) => void;
-```
-
-加载进度回调
-
-###### Parameters
-
-###### progress
-
-[`ModelLoadProgress`](#modelloadprogress)
-
-###### Returns
-
-`void`
-
-<a id="onloadcomplete"></a>
-
-##### onLoadComplete?
-
-```ts
-onLoadComplete?: () => void;
-```
-
-加载完成回调
-
-###### Returns
-
-`void`
-
-<a id="onloaderror"></a>
-
-##### onLoadError?
-
-```ts
-onLoadError?: (url, error) => void;
-```
-
-加载错误回调
-
-###### Parameters
-
-###### url
-
-`string`
-
-###### error
-
-`Error`
-
-###### Returns
-
-`void`
-
-<a id="mergemeshesbymaterial"></a>
-
-##### mergeMeshesByMaterial?
-
-```ts
-mergeMeshesByMaterial?: boolean;
-```
-
-加载后按材质合并网格（默认 true）。
-透明网格保持独立。存在蒙皮时跳过整棵模型。
-
----
-
 <a id="modelloadresult"></a>
 
 ### ModelLoadResult
@@ -856,3 +736,15 @@ bytes: number;
 ```
 
 主文件及可统计外部资源的总字节数；读不到时为 0
+
+## Type Aliases
+
+<a id="modelloaderconfig"></a>
+
+### ModelLoaderConfig
+
+```ts
+type ModelLoaderConfig = ModelOptions;
+```
+
+模型加载配置选项

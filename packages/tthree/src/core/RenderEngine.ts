@@ -11,23 +11,23 @@ import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
 import {
     PIXEL_RATIO_LEVELS,
+    GTAO_DEFAULTS,
+    INTERACTION_DEFAULTS,
     RENDERER_DEFAULTS,
-    type PixelRatio,
 } from "../config/constants";
 
 /**
  * 渲染引擎配置
  */
-export interface RenderEngineConfig {
-    /** 挂载的 DOM 元素 */
-    container: HTMLElement;
-    /** 是否启用抗锯齿 */
-    antialias?: boolean;
-    /** 是否启用实时阴影 */
-    enableShadows?: boolean;
-    /** 固定渲染像素比，默认 1.5 */
-    pixelRatio?: PixelRatio;
-}
+export type RenderEngineConfig = Pick<
+    import("./interface").TthreeConfig,
+    | "container"
+    | "renderer"
+    | "antialias"
+    | "pixelRatio"
+    | "gtao"
+    | "interactionCulling"
+>;
 
 /**
  * 渲染引擎
@@ -45,7 +45,7 @@ export interface RenderEngineConfig {
  * });
  *
  * // 创建渲染器
- * engine.createRenderer({ container, antialias: true });
+ * engine.createRenderer();
  *
  * // 设置尺寸
  * engine.setSize(800, 600);
@@ -67,10 +67,8 @@ export class RenderEngine {
     /** 帧计时器（每帧 update 一次，getDelta / getElapsed 可重复读取） */
     private timer: Timer = new Timer();
 
-    /** 挂载容器 */
-    private container: HTMLElement;
-
-    private pixelRatio: PixelRatio = RENDERER_DEFAULTS.PIXEL_RATIO;
+    private readonly config: RenderEngineConfig;
+    private pixelRatio: number = RENDERER_DEFAULTS.PIXEL_RATIO;
 
     /**
      * 创建渲染引擎实例
@@ -78,34 +76,30 @@ export class RenderEngine {
      * @param config - 渲染引擎配置
      */
     constructor(config: RenderEngineConfig) {
-        this.container = config.container;
+        this.config = config;
         if (config.pixelRatio !== undefined)
             this.setPixelRatio(config.pixelRatio);
     }
 
-    /**
-     * 创建 WebGL 渲染器
-     *
-     * @param config - 渲染引擎配置
-     * @returns 配置好的渲染器实例
-     */
-    public createRenderer(config: RenderEngineConfig): WebGLRenderer {
-        const renderer = new WebGLRenderer({
-            ...RENDERER_DEFAULTS.CONTEXT_ATTRIBUTES,
-            logarithmicDepthBuffer: true, // 解决深度冲突问题
-            // 开启抗锯齿
-            antialias:
-                config.antialias ??
-                RENDERER_DEFAULTS.CONTEXT_ATTRIBUTES.antialias,
-        });
-
-        // ACES 改善高光过渡；阴影需显式开启。
-        renderer.toneMapping = RENDERER_DEFAULTS.OUTPUT.toneMapping;
-        renderer.shadowMap.enabled = config.enableShadows === true;
-
+    /** 内置和外部渲染器共享挂载、阴影及像素比设置。 */
+    public createRenderer(): WebGLRenderer {
+        if (this.renderer) return this.renderer;
+        const { renderer: custom, container, antialias } = this.config;
+        const renderer =
+            custom ??
+            new WebGLRenderer({
+                ...RENDERER_DEFAULTS.CONTEXT_ATTRIBUTES,
+                logarithmicDepthBuffer: true,
+                antialias:
+                    antialias ?? RENDERER_DEFAULTS.CONTEXT_ATTRIBUTES.antialias,
+            });
+        if (!custom)
+            renderer.toneMapping = RENDERER_DEFAULTS.OUTPUT.toneMapping;
+        renderer.shadowMap.enabled = true;
         this.renderer = renderer;
-        this.setPixelRatio(config.pixelRatio ?? this.pixelRatio);
-        this.container.appendChild(renderer.domElement);
+        if (renderer.getPixelRatio() !== this.pixelRatio)
+            renderer.setPixelRatio(this.pixelRatio);
+        container.appendChild(renderer.domElement);
         return renderer;
     }
 
@@ -116,17 +110,15 @@ export class RenderEngine {
      * @param height - 高度
      */
     public setSize(width: number, height: number): void {
-        if (!this.renderer) return;
-
-        // 外部传入的渲染器也使用同一配置。
-        this.setPixelRatio(this.pixelRatio);
-        this.renderer.setSize(width, height);
+        this.renderer?.setSize(width, height);
     }
 
     /** 设置固定像素比，初始化前调用也会保留。 */
-    public setPixelRatio(ratio: PixelRatio): void {
-        if (!PIXEL_RATIO_LEVELS.includes(ratio)) {
-            throw new RangeError("pixelRatio 必须为 1、1.5 或 2");
+    public setPixelRatio(ratio: number): void {
+        if (!PIXEL_RATIO_LEVELS.some((level) => level === ratio)) {
+            throw new RangeError(
+                `pixelRatio 必须为 ${PIXEL_RATIO_LEVELS.join("、")}`,
+            );
         }
         this.pixelRatio = ratio;
         if (this.renderer && this.renderer.getPixelRatio() !== ratio) {
@@ -134,8 +126,10 @@ export class RenderEngine {
         }
     }
 
-    /** 仅在业务主动开启时调整交互画质。 */
-    public adaptiveInteraction = false;
+    /** 相机停稳后是否需要补绘完整画质。 */
+    public get needsQualityRestore(): boolean {
+        return !!(this.config.gtao || this.config.interactionCulling);
+    }
     private readonly hiddenMeshes: Mesh[] = [];
     private readonly sphere = new Sphere();
 
@@ -180,7 +174,7 @@ export class RenderEngine {
             // 视野边缘的透视投影会放大包围球，保守估计避免误剔除。
             if (
                 sphere.radius * focal * center.length() <
-                2 * depth * -center.z
+                INTERACTION_DEFAULTS.MIN_MESH_PIXELS * depth * -center.z
             ) {
                 mesh.visible = false;
                 this.hiddenMeshes.push(mesh);
@@ -188,18 +182,8 @@ export class RenderEngine {
         });
     }
 
-    private gtaoEnabled = false;
     private gtao?: GTAOPass;
     private blendQuad?: FullScreenQuad;
-
-    /** 在下一次绘制时启用接触遮蔽。 */
-    public enableGTAO(): void {
-        this.gtaoEnabled = true;
-    }
-
-    public get isGTAOEnabled(): boolean {
-        return this.gtaoEnabled;
-    }
 
     /**
      * 渲染一帧
@@ -216,7 +200,7 @@ export class RenderEngine {
         const renderer = this.renderer;
         if (!renderer) return;
         try {
-            if (cameraMoving && this.adaptiveInteraction) {
+            if (cameraMoving && this.config.interactionCulling) {
                 this.hideTinyMeshes(scene, camera, renderer.domElement.height);
             }
             renderer.render(scene, camera);
@@ -226,7 +210,8 @@ export class RenderEngine {
         }
         if (
             cameraMoving ||
-            !this.gtaoEnabled ||
+            !this.config.gtao ||
+            renderer.info.render.triangles === 0 ||
             !renderer.extensions.has("EXT_color_buffer_float")
         )
             return;
@@ -242,16 +227,12 @@ export class RenderEngine {
                     "",
                 );
             };
-            pass.updateGtaoMaterial({
-                screenSpaceRadius: true,
-                radius: 0.18,
-                thickness: 0.12,
-                samples: 30,
-            });
+            pass.updateGtaoMaterial(GTAO_DEFAULTS.material);
             // Off 仍计算降噪结果，但跳过颜色复制，直接叠加到原有抗锯齿画面。
             pass.output = GTAOPass.OUTPUT.Off;
             pass.blendMaterial.uniforms.tDiffuse.value = pass.gtaoMap;
-            pass.blendMaterial.uniforms.intensity.value = 0.36;
+            pass.blendMaterial.uniforms.intensity.value =
+                GTAO_DEFAULTS.intensity;
             this.blendQuad = new FullScreenQuad(pass.blendMaterial);
             this.gtao = pass;
         }
@@ -345,7 +326,6 @@ export class RenderEngine {
         this.gtao?.dispose();
         this.blendQuad = undefined;
         this.gtao = undefined;
-        this.gtaoEnabled = false;
 
         if (this.renderer) {
             this.renderer.dispose();

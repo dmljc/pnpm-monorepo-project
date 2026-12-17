@@ -8,8 +8,6 @@ import { CAMERA_DEFAULTS, CONTROLS_DEFAULTS } from "../config/constants";
 export interface CameraControllerConfig {
     /** 容器尺寸 */
     containerSize: { width: number; height: number };
-    /** 自定义相机 */
-    camera?: PerspectiveCamera;
     /** 是否启用控制器 */
     controls?: boolean;
     /** 是否显示主相机 Helper */

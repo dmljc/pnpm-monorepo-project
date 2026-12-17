@@ -12,28 +12,69 @@
 
 Three.js 应用入口
 
-负责应用的创建、初始化、渲染循环、模型加载与销毁
-
-## 使用示例
+负责应用的创建、初始化、渲染循环、模型加载与销毁。
 
 #### Example
 
+除 `container` 外，其余配置均可按需省略。请将模型和 Draco 解码器路径替换为实际部署地址。
+
 ```typescript
-// 1. 创建实例
+import { Tthree } from "tthree";
+
+const container = document.getElementById("canvas-container");
+if (!container) throw new Error("未找到场景容器");
+
 const app = new Tthree({
-    container: document.getElementById("canvas-container"),
-    showGrid: true,
-    showAxes: true,
+    // 容器元素
+    container,
+
+    // 渲染配置
+    pixelRatio: 2,
+    antialias: true,
+    shadows: 4096,
+    gtao: true,
+    interactionCulling: true,
+
+    // 控制器
+    controls: true,
+
+    // 环境配置
+    environment: {
+        enabled: true,
+        intensity: 0.08,
+        background: false,
+    },
+
+    // 模型加载
+    draco: {
+        enabled: true,
+        decoderPath: "/draco/",
+    },
+    mergeMeshesByMaterial: true,
+
+    // 调试与性能监测
+    helpers: ["grid", "axes"],
+    performance: ["stats", "panel"],
+
+    // 加载事件
+    onLoadStart: (url) => console.log("开始加载：", url),
+    onLoadProgress: (progress) =>
+        console.log(`加载进度：${progress.progress}%`),
+    onLoadComplete: () => console.log("模型加载完成"),
+    onLoadError: (url, error) => console.error("加载失败：", url, error),
+
+    // 页面恢复可见时同步业务状态
+    onVisibilityResume: (signal) => {
+        // 异步请求可传入 signal，提交结果前检查 signal.aborted。
+    },
 });
 
-// 2. 初始化
+// 初始化并启动渲染循环
 app.init();
+await app.loadModel("/models/character.glb");
 
-// 3. 加载模型（新增）
-const result = await app.loadModel("/models/character.glb");
-
-// 4. 清理资源
-app.dispose();
+// 在组件卸载或场景不再使用时调用：
+// app.dispose();
 ```
 
 #### Properties
@@ -325,7 +366,7 @@ setPixelRatio(pixelRatio): this;
 
 ###### pixelRatio
 
-`1` \| `1.5` \| `2`
+`number`
 
 ###### Returns
 
@@ -380,7 +421,7 @@ fitCameraToObject(object, padding?): this;
 
 ###### padding?
 
-`number` = `1.35`
+`number` = `CAMERA_DEFAULTS.FIT_PADDING`
 
 取景留白系数，默认 1.35
 
@@ -608,15 +649,325 @@ new Tthree(config): Tthree;
 
 ## Interfaces
 
+<a id="dracoconfig"></a>
+
+### DracoConfig
+
+#### Properties
+
+<a id="enabled"></a>
+
+##### enabled?
+
+```ts
+enabled?: boolean;
+```
+
+是否启用 Draco 解码，默认关闭。
+
+<a id="decoderpath"></a>
+
+##### decoderPath?
+
+```ts
+decoderPath?: string;
+```
+
+解码器目录，以 / 结尾，默认使用 Google CDN。
+
+---
+
+<a id="environmentconfig"></a>
+
+### EnvironmentConfig
+
+#### Properties
+
+<a id="enabled-1"></a>
+
+##### enabled?
+
+```ts
+enabled?: boolean;
+```
+
+是否加载 HDR 环境贴图，默认开启。
+
+<a id="url"></a>
+
+##### url?
+
+```ts
+url?: string;
+```
+
+HDR 地址，默认使用内置天空。
+
+<a id="intensity"></a>
+
+##### intensity?
+
+```ts
+intensity?: number;
+```
+
+环境光照强度，默认 0.08。
+
+<a id="background"></a>
+
+##### background?
+
+```ts
+background?: boolean;
+```
+
+同时用 HDR 作为背景，默认关闭。
+
+---
+
+<a id="modeloptions"></a>
+
+### ModelOptions
+
+#### Extended by
+
+- [`TthreeConfig`](#tthreeconfig)
+
+#### Properties
+
+<a id="draco"></a>
+
+##### draco?
+
+```ts
+draco?: DracoConfig;
+```
+
+Draco 解码配置，默认关闭。
+
+<a id="mergemeshesbymaterial"></a>
+
+##### mergeMeshesByMaterial?
+
+```ts
+mergeMeshesByMaterial?: boolean;
+```
+
+按材质合并网格（默认 true），透明网格保持独立，蒙皮或动画模型跳过。
+
+<a id="onloadstart"></a>
+
+##### onLoadStart?
+
+```ts
+onLoadStart?: (url) => void;
+```
+
+开始加载资源。
+
+###### Parameters
+
+###### url
+
+`string`
+
+###### Returns
+
+`void`
+
+<a id="onloadprogress"></a>
+
+##### onLoadProgress?
+
+```ts
+onLoadProgress?: (progress) => void;
+```
+
+模型加载进度。
+
+###### Parameters
+
+###### progress
+
+[`ModelLoadProgress`](loaders.md#modelloadprogress)
+
+###### Returns
+
+`void`
+
+<a id="onloadcomplete"></a>
+
+##### onLoadComplete?
+
+```ts
+onLoadComplete?: () => void;
+```
+
+模型加载完成。
+
+###### Returns
+
+`void`
+
+<a id="onloaderror"></a>
+
+##### onLoadError?
+
+```ts
+onLoadError?: (url, error) => void;
+```
+
+加载失败。Tthree 对每次模型加载失败只通知一次。
+
+###### Parameters
+
+###### url
+
+`string`
+
+###### error
+
+`Error`
+
+###### Returns
+
+`void`
+
+---
+
 <a id="tthreeconfig"></a>
 
 ### TthreeConfig
 
-Tthree 应用配置
+Tthree 应用初始化选项。
 
-创建应用实例时传入的初始化选项
+#### Extends
+
+- [`ModelOptions`](#modeloptions)
 
 #### Properties
+
+<a id="draco-1"></a>
+
+##### draco?
+
+```ts
+draco?: DracoConfig;
+```
+
+Draco 解码配置，默认关闭。
+
+###### Inherited from
+
+[`ModelOptions`](#modeloptions).[`draco`](#draco)
+
+<a id="mergemeshesbymaterial-1"></a>
+
+##### mergeMeshesByMaterial?
+
+```ts
+mergeMeshesByMaterial?: boolean;
+```
+
+按材质合并网格（默认 true），透明网格保持独立，蒙皮或动画模型跳过。
+
+###### Inherited from
+
+[`ModelOptions`](#modeloptions).[`mergeMeshesByMaterial`](#mergemeshesbymaterial)
+
+<a id="onloadstart-1"></a>
+
+##### onLoadStart?
+
+```ts
+onLoadStart?: (url) => void;
+```
+
+开始加载资源。
+
+###### Parameters
+
+###### url
+
+`string`
+
+###### Returns
+
+`void`
+
+###### Inherited from
+
+[`ModelOptions`](#modeloptions).[`onLoadStart`](#onloadstart)
+
+<a id="onloadprogress-1"></a>
+
+##### onLoadProgress?
+
+```ts
+onLoadProgress?: (progress) => void;
+```
+
+模型加载进度。
+
+###### Parameters
+
+###### progress
+
+[`ModelLoadProgress`](loaders.md#modelloadprogress)
+
+###### Returns
+
+`void`
+
+###### Inherited from
+
+[`ModelOptions`](#modeloptions).[`onLoadProgress`](#onloadprogress)
+
+<a id="onloadcomplete-1"></a>
+
+##### onLoadComplete?
+
+```ts
+onLoadComplete?: () => void;
+```
+
+模型加载完成。
+
+###### Returns
+
+`void`
+
+###### Inherited from
+
+[`ModelOptions`](#modeloptions).[`onLoadComplete`](#onloadcomplete)
+
+<a id="onloaderror-1"></a>
+
+##### onLoadError?
+
+```ts
+onLoadError?: (url, error) => void;
+```
+
+加载失败。Tthree 对每次模型加载失败只通知一次。
+
+###### Parameters
+
+###### url
+
+`string`
+
+###### error
+
+`Error`
+
+###### Returns
+
+`void`
+
+###### Inherited from
+
+[`ModelOptions`](#modeloptions).[`onLoadError`](#onloaderror)
 
 <a id="container"></a>
 
@@ -626,37 +977,117 @@ Tthree 应用配置
 container: HTMLElement;
 ```
 
-挂载的DOM元素
+挂载容器。
+
+<a id="pixelratio"></a>
+
+##### pixelRatio?
+
+```ts
+pixelRatio?: number;
+```
+
+固定渲染像素比，可选 1、1.5、2，默认 1.5。
+
+<a id="antialias"></a>
+
+##### antialias?
+
+```ts
+antialias?: boolean;
+```
+
+创建渲染器时启用抗锯齿，默认 true。
+
+<a id="shadows"></a>
+
+##### shadows?
+
+```ts
+shadows?: number;
+```
+
+阴影贴图边长，可选 1024、2048、4096、8192，默认 4096。阴影按需更新，可调用 updateShadows 刷新。
+
+<a id="gtao"></a>
+
+##### gtao?
+
+```ts
+gtao?: boolean;
+```
+
+静止时启用 GTAO 环境光遮蔽，默认关闭。
+
+<a id="interactionculling"></a>
+
+##### interactionCulling?
+
+```ts
+interactionCulling?: boolean;
+```
+
+交互时临时隐藏投影直径不足两个渲染像素的叶网格，默认关闭。
 
 <a id="environment"></a>
 
 ##### environment?
 
 ```ts
-environment?: string | false;
+environment?: EnvironmentConfig;
 ```
 
-HDR 地址，默认使用内置天空贴图；false 关闭环境贴图。
+HDR 环境配置，默认使用内置天空。
 
-<a id="environmentintensity"></a>
+<a id="controls-1"></a>
 
-##### environmentIntensity?
+##### controls?
 
 ```ts
-environmentIntensity?: number;
+controls?: boolean;
 ```
 
-环境光照强度，默认值见 SCENE_DEFAULTS.ENVIRONMENT.intensity。
+启用轨道控制器，默认 true。
 
-<a id="environmentbackground"></a>
+<a id="camera-1"></a>
 
-##### environmentBackground?
+##### camera?
 
 ```ts
-environmentBackground?: boolean;
+camera?: PerspectiveCamera;
 ```
 
-同时用 HDR 作为背景，默认关闭。
+自定义相机。
+
+<a id="renderer-1"></a>
+
+##### renderer?
+
+```ts
+renderer?: WebGLRenderer;
+```
+
+自定义渲染器。
+
+<a id="helpers"></a>
+
+##### helpers?
+
+```ts
+helpers?: readonly HelperType[];
+```
+
+调试辅助工具，默认关闭。
+
+<a id="performance"></a>
+
+##### performance?
+
+```ts
+performance?: readonly PerformanceType[];
+```
+
+性能监测，默认关闭。传入 ["stats", "panel"] 可同时显示两种面板。
 
 <a id="onvisibilityresume"></a>
 
@@ -679,245 +1110,24 @@ onVisibilityResume?: (signal) => void | Promise<void>;
 
 `void` \| `Promise`\<`void`\>
 
-<a id="enableshadows"></a>
-
-##### enableShadows?
-
-```ts
-enableShadows?: boolean;
-```
-
-是否启用实时阴影（默认 false）。
-智慧孪生大屏建议按需开启，并配合静态阴影冻结与 updateShadows。
-
-<a id="shadowmapsize"></a>
-
-##### shadowMapSize?
-
-```ts
-shadowMapSize?: number;
-```
-
-阴影贴图边长，默认 1024，可配 1024 / 2048 / 4096 / 8192。
-
-<a id="pixelratio-1"></a>
-
-##### pixelRatio?
-
-```ts
-pixelRatio?: 1 | 1.5 | 2;
-```
-
-固定渲染像素比，可选 1、1.5、2，默认 1.5。
-
-<a id="antialias"></a>
-
-##### antialias?
-
-```ts
-antialias?: boolean;
-```
-
-是否启用抗锯齿
-
-<a id="controls-1"></a>
-
-##### controls?
-
-```ts
-controls?: boolean;
-```
-
-是否启用控制器
-
-<a id="camera-1"></a>
-
-##### camera?
-
-```ts
-camera?: PerspectiveCamera;
-```
-
-自定义相机
-
-<a id="renderer-1"></a>
-
-##### renderer?
-
-```ts
-renderer?: WebGLRenderer;
-```
-
-自定义渲染器
-
-<a id="showgrid"></a>
-
-##### showGrid?
-
-```ts
-showGrid?: boolean;
-```
-
-是否显示网格
-
-<a id="showaxes"></a>
-
-##### showAxes?
-
-```ts
-showAxes?: boolean;
-```
-
-是否显示坐标轴
-
-<a id="showlighthelper"></a>
-
-##### showLightHelper?
-
-```ts
-showLightHelper?: boolean;
-```
-
-是否显示方向光 Helper（默认 false）
-
-<a id="showshadowhelper"></a>
-
-##### showShadowHelper?
-
-```ts
-showShadowHelper?: boolean;
-```
-
-是否显示阴影相机 Helper（默认 false，需同时 enableShadows）
-
-<a id="showcamerahelper"></a>
-
-##### showCameraHelper?
-
-```ts
-showCameraHelper?: boolean;
-```
-
-是否显示主相机 Helper（默认 false）
-
-<a id="enabledraco"></a>
-
-##### enableDraco?
-
-```ts
-enableDraco?: boolean;
-```
-
-是否启用 Draco 压缩（默认 false）
-
-<a id="dracodecoderpath"></a>
-
-##### dracoDecoderPath?
-
-```ts
-dracoDecoderPath?: string;
-```
-
-Draco 解码器路径
-
-<a id="onloadprogress"></a>
-
-##### onLoadProgress?
-
-```ts
-onLoadProgress?: (progress) => void;
-```
-
-模型加载进度回调
-
-###### Parameters
-
-###### progress
-
-[`ModelLoadProgress`](loaders.md#modelloadprogress)
-
-###### Returns
-
-`void`
-
-<a id="onloadcomplete"></a>
-
-##### onLoadComplete?
-
-```ts
-onLoadComplete?: () => void;
-```
-
-模型加载完成回调
-
-###### Returns
-
-`void`
-
-<a id="onloaderror"></a>
-
-##### onLoadError?
-
-```ts
-onLoadError?: (url, error) => void;
-```
-
-模型加载错误回调
-
-###### Parameters
-
-###### url
-
-`string`
-
-###### error
-
-`Error`
-
-###### Returns
-
-`void`
-
-<a id="showstats"></a>
-
-##### showStats?
-
-```ts
-showStats?: boolean;
-```
-
-是否启用 Stats 性能监测（默认 false）
-
-<a id="showperformancepanel"></a>
-
-##### showPerformancePanel?
-
-```ts
-showPerformancePanel?: boolean;
-```
-
-是否显示性能面板（默认 false）。
-开启后同时显示包围球视锥剔除率等诊断指标。
-
-<a id="mergemeshesbymaterial"></a>
-
-##### mergeMeshesByMaterial?
-
-```ts
-mergeMeshesByMaterial?: boolean;
-```
-
-加载后按材质合并网格（默认 true）。
-透明网格保持独立。模型带蒙皮或动画时跳过。
-
 ## Type Aliases
 
-<a id="pixelratio"></a>
+<a id="helpertype"></a>
 
-### PixelRatio
+### HelperType
 
 ```ts
-type PixelRatio = (typeof PIXEL_RATIO_LEVELS)[number];
+type HelperType = "grid" | "axes" | "light" | "shadow" | "camera";
+```
+
+---
+
+<a id="performancetype"></a>
+
+### PerformanceType
+
+```ts
+type PerformanceType = "stats" | "panel";
 ```
 
 ## Variables
@@ -931,3 +1141,13 @@ const PIXEL_RATIO_LEVELS: readonly [1, 1.5, 2];
 ```
 
 支持的固定渲染像素比。
+
+---
+
+<a id="shadow_map_size_levels"></a>
+
+### SHADOW\_MAP\_SIZE\_LEVELS
+
+```ts
+const SHADOW_MAP_SIZE_LEVELS: readonly [1024, 2048, 4096, 8192];
+```

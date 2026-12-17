@@ -1,30 +1,11 @@
 import type { Scene } from "three";
-import type {
-    ModelLoader,
-    ModelLoadResult,
-    ModelLoadProgress,
-} from "../loaders/ModelLoader";
+import type { ModelLoader, ModelLoadResult } from "../loaders/ModelLoader";
 import { enableObjectShadows } from "../utils";
 
 /**
  * 资源加载配置
  */
-export interface AssetLoadConfig {
-    /** 是否启用 Draco 压缩 */
-    enableDraco?: boolean;
-    /** Draco 解码器路径 */
-    dracoDecoderPath?: string;
-    /** 加载进度回调 */
-    onLoadProgress?: (progress: ModelLoadProgress) => void;
-    /** 加载完成回调 */
-    onLoadComplete?: () => void;
-    /** 加载错误回调 */
-    onLoadError?: (url: string, error: Error) => void;
-    /** 加载后按材质合并网格（默认 true） */
-    mergeMeshesByMaterial?: boolean;
-    /** 是否为模型开启投射/接收阴影 */
-    enableShadows?: boolean;
-}
+export type AssetLoadConfig = import("../core/interface").ModelOptions;
 
 /**
  * 资源加载管理器
@@ -78,15 +59,11 @@ export class AssetLoadManager {
     private async createModelLoader(): Promise<ModelLoader> {
         const { ModelLoader } = await import("../loaders/ModelLoader");
         const loader = new ModelLoader({
-            enableDraco: this.config.enableDraco,
-            dracoDecoderPath: this.config.dracoDecoderPath,
-            onProgress: (progress: ModelLoadProgress) => {
-                this.config.onLoadProgress?.(progress);
-            },
-            onLoadComplete: () => {
-                this.config.onLoadComplete?.();
-            },
-            onLoadError: this.config.onLoadError,
+            draco: this.config.draco,
+            onLoadStart: this.config.onLoadStart,
+            onLoadProgress: this.config.onLoadProgress,
+            onLoadComplete: this.config.onLoadComplete,
+            // 资源错误可能同时导致模型加载失败。对业务只在 loadModel 的 catch 中通知一次。
             mergeMeshesByMaterial: this.config.mergeMeshesByMaterial,
         });
 
@@ -113,9 +90,7 @@ export class AssetLoadManager {
         try {
             const loader = await this.getModelLoader();
             const result = await loader.loadModel(url);
-            if (this.config.enableShadows) {
-                enableObjectShadows(result.model);
-            }
+            enableObjectShadows(result.model);
 
             if (autoAddToScene) {
                 const scene = this.getScene();

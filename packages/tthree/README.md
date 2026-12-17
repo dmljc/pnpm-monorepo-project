@@ -24,6 +24,17 @@ pnpm add tthree
 
 页面上的加载进度由 `onLoadProgress` 交给调用方绘制。
 
+## 配置设计原则
+
+新增或修改公开配置时，`Tthree` 和独立加载器遵循以下约定：
+
+- 单一功能开关使用 `boolean`，例如 `gtao`。
+- 数值配置使用 `number` 或统一的数字字面量类型。`pixelRatio` 和 `shadows` 使用 `number`，由引擎校验支持的档位。
+- 多属性配置使用对象（`object`），例如 `environment` 和 `draco`，不再兼容字符串或布尔值简写。
+- 多选功能使用 `readonly Type[]`，例如 `helpers` 和 `performance`。即使只选一项也传数组。
+- 事件通知使用 `onXxx` 回调，同一事件在不同入口保持同名，例如 `onLoadProgress`。
+- 默认值由引擎内部统一管理，调用方只传需要覆盖的配置。
+
 ## 快速开始
 
 ### 基础使用
