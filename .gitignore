@@ -36,3 +36,6 @@ cache
 # 超大本地演示模型，不纳入 Git（GitHub 单文件上限 100MB）
 apps/dashboard/public/big-park.glb
 apps/dashboard/public/a_jingzi.glb
+# big-park.glb 和 a_jingzi.glb 在新版 Dashboard 中的本地文件名
+apps/dashboard/public/overview.glb
+apps/dashboard/public/x02.glb
