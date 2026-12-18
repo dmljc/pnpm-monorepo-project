@@ -86,24 +86,24 @@ app.dispose();
 
 ### 配置选项
 
-`new Tthree(config)` 接收 [TthreeConfig](/api/#tthreeconfig)。下表列出常用配置，带 `?` 的参数可省略。
+`new Tthree(config)` 接收 [TthreeConfig](/api/#tthreeconfig)。下表列出常用配置。
 
 | 参数 | 说明 | 类型 | 默认值 |
 | --- | --- | --- | --- |
-| container | 挂载画布的 DOM 元素 | HTMLElement | - |
-| controls? | 启用轨道控制器 | boolean | `true` |
-| camera? | 自定义透视相机 | PerspectiveCamera | - |
-| renderer? | 使用外部渲染器，详见下方使用说明 | WebGLRenderer | - |
-| antialias? | 创建渲染器时启用抗锯齿 | boolean | `true` |
-| pixelRatio? | 固定渲染像素比，取值 `1`、`1.5`、`2` | number | `1.5` |
-| shadows? | 阴影贴图边长，取值 `1024`、`2048`、`4096`、`8192`，实际尺寸不超过设备上限 | number | `4096` |
-| environment? | 配置 HDR 环境，传入 `{ enabled: false }` 可跳过加载 | [EnvironmentConfig](/api/#environmentconfig) | 内置 HDR |
-| gtao? | 静止时启用环境光遮蔽 | boolean | `false` |
-| interactionCulling? | 交互时临时隐藏小网格 | boolean | `false` |
-| draco? | 启用 Draco 解码，可指定本地解码器目录 | [DracoConfig](/api/#dracoconfig) | 关闭 |
-| releaseGeometryCpu? | 上传后释放静态几何数据的 CPU 副本 | boolean | `false` |
-| helpers? | 调试工具，可组合 `grid`、`axes`、`light`、`shadow`、`camera` | [readonly HelperType[]](/api/#helpertype) | 关闭 |
-| performance? | 性能监测，可组合 `stats`、`panel`，传入 `[]` 关闭 | [readonly PerformanceType[]](/api/#performancetype) | 关闭 |
+| container <Badge type="danger" text="必填" /> | 挂载画布的 DOM 元素 | `HTMLElement` | - |
+| controls | 启用轨道控制器 | `boolean` | `true` |
+| camera | 自定义透视相机 | `PerspectiveCamera` | - |
+| renderer | 使用外部渲染器，详见下方使用说明 | `WebGLRenderer` | - |
+| antialias | 创建渲染器时启用抗锯齿 | `boolean` | `true` |
+| pixelRatio | 固定渲染像素比，取值 `1`、`1.5`、`2` | `number` | `1.5` |
+| shadows | 阴影贴图边长，取值 `1024`、`2048`、`4096`、`8192`，实际尺寸不超过设备上限 | `number` | `4096` |
+| environment | 配置 HDR 环境，传入 `{ enabled: false }` 可跳过加载 | [EnvironmentConfig](/api/#environmentconfig) | 内置 HDR |
+| gtao | 静止时启用环境光遮蔽 | `boolean` | `false` |
+| interactionCulling | 交互时临时隐藏小网格 | `boolean` | `false` |
+| draco | 启用 Draco 解码，可指定本地解码器目录 | [DracoConfig](/api/#dracoconfig) | 关闭 |
+| releaseGeometryCpu | 上传后释放静态几何数据的 CPU 副本 | `boolean` | `false` |
+| helpers | 调试工具，可组合 `grid`、`axes`、`light`、`shadow`、`camera` | [readonly HelperType[]](/api/#helpertype) | 关闭 |
+| performance | 性能监测，可组合 `stats`、`panel`，传入 `[]` 关闭 | [readonly PerformanceType[]](/api/#performancetype) | 关闭 |
 
 ### 常用方法与属性
 

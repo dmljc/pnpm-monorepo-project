@@ -44,16 +44,20 @@ function extractDefault(description, type = "") {
     let defaultValue = "-";
     const isBoolean = /boolean/i.test(type);
 
-    const coded = text.match(/，?\s*默认\s*`([^`]+)`/);
+    const coded = text.match(/，?\s*默认\s*(?:`([^`]+)`|(\d+(?:\.\d+)?))/);
     if (coded) {
-        defaultValue = coded[1];
+        defaultValue = coded[1] ?? coded[2];
         text = text.replace(coded[0], "");
-    } else if (isBoolean && /，?\s*默认关闭/.test(text)) {
-        defaultValue = "false";
-        text = text.replace(/，?\s*默认关闭/, "");
-    } else if (isBoolean && /，?\s*默认开启/.test(text)) {
-        defaultValue = "true";
-        text = text.replace(/，?\s*默认开启/, "");
+    } else {
+        const state = text.match(/，?默认(关闭|开启)/);
+        const resource = text.match(/，默认使用([^，。；]+)/);
+        if (state) {
+            defaultValue = isBoolean ? String(state[1] === "开启") : state[1];
+            text = text.replace(state[0], "");
+        } else if (resource) {
+            defaultValue = resource[1];
+            text = text.replace(resource[0], "");
+        }
     }
 
     text = text
@@ -123,18 +127,21 @@ function escapeCell(value) {
 /** 避免 Vue 把泛型尖括号当成标签；联合类型用全角竖线避免断列。 */
 function formatTypeCell(value) {
     if (!value || value === "-") return "-";
-    let text = value
+    const text = value
         .replace(/`/g, "")
         .replace(/\\([|<>])/g, "$1")
         .replace(/\s*\|\s*/g, " ｜ ")
         .replace(/\n/g, " ")
         .trim();
 
-    // 含 <> 或联合类型时包进代码，避免 VitePress 当 Vue 标签解析
-    if (/[<>]|｜/.test(text) && !/^\[[^\]]+\]\([^)]+\)$/.test(text)) {
-        return `\`${text}\``;
-    }
-    return text;
+    // 单独渲染类型链接，避免整段包进代码后链接失效。
+    return text.split(/(\[[^\]]+\]\([^)]+\))/g)
+        .map((part, index) => {
+            if (!part) return "";
+            if (index % 2) return part;
+            return `\`${part}\``;
+        })
+        .join("");
 }
 
 function extractMember(raw) {
@@ -238,59 +245,32 @@ function parsePipeRow(line) {
 function formatPropertyTables(source) {
     return source.replace(
         /(\| Property\b.*\|\n\| [-| ]+\|\n)((?:\|.*\|\n)+)/g,
-        (_full, _header, body) => {
+        (_full, _header, body, offset) => {
+            const heading = source.lastIndexOf("\n### ", offset);
+            const isConfig = /^\n### \w+(?:Config|Options)\b/.test(source.slice(heading, offset));
             const rows = body
                 .trimEnd()
                 .split("\n")
                 .map((line) => parsePipeRow(line))
                 .filter((cells) => cells.length >= 3)
                 .map((cells) => {
-                    let name = cells[0];
-                    let type;
-                    let description;
-                    if (cells.length >= 4) {
-                        type = cells[2];
-                        description = cells.slice(3).join(" | ");
-                    } else {
-                        type = cells[1];
-                        description = cells.slice(2).join(" | ");
-                    }
-
-                    const htmlAnchor = name.match(
-                        /^<a id="([^"]+)"><\/a>\s*`?([^`|*]+?)`?\??$/,
-                    );
-                    let prop;
-                    let anchor = "";
-                    if (htmlAnchor) {
-                        anchor = htmlAnchor[1];
-                        prop = htmlAnchor[2].trim();
-                    } else {
-                        prop = name.replace(/`/g, "").trim();
-                    }
-                    if (/\?$/.test(name.replace(/`/g, "").trim()) && !prop.endsWith("?")) {
-                        prop += "?";
-                    }
-
+                    const name = cells[0].replace(/`/g, "");
+                    const prop = name.replace(/^<a id="[^"]+"><\/a>\s*/, "");
+                    const optional = prop.endsWith("?");
+                    const label = isConfig ? prop.replace(/\?$/, "") : prop;
+                    const badge = isConfig && !optional ? ' <Badge type="danger" text="必填" />' : "";
+                    const anchor = name.match(/^<a id="([^"]+)"/u)?.[1];
+                    const nameCell = `${label}${badge}${anchor ? ` {#${anchor}}` : ""}`;
+                    const [type, description] = cells.slice(-2);
                     const extracted = extractDefault(description, type);
-                    let desc = description.replace(/，?\s*默认\s*`[^`]+`/g, "");
-                    if (/boolean/i.test(type)) {
-                        desc = desc
-                            .replace(/，?\s*默认关闭/g, "")
-                            .replace(/，?\s*默认开启/g, "");
-                    }
-                    desc =
-                        desc
-                            .replace(/[；;]\s*$/g, "")
-                            .replace(/^[；;，,\s]+|[；;，,\s]+$/g, "")
-                            .trim() || "-";
-
-                    const def =
-                        extracted.defaultValue === "-"
-                            ? "-"
-                            : `\`${extracted.defaultValue}\``;
-                    const nameCell = anchor ? `${prop} {#${anchor}}` : prop;
-                    return `| ${nameCell} | ${desc} | ${formatTypeCell(type)} | ${def} |`;
+                    const def = extracted.defaultValue === "-" ? "-" : `\`${extracted.defaultValue}\``;
+                    return {
+                        optional,
+                        row: `| ${nameCell} | ${extracted.description} | ${formatTypeCell(type)} | ${def} |`,
+                    };
                 })
+                .sort((a, b) => isConfig ? Number(a.optional) - Number(b.optional) : 0)
+                .map(({ row }) => row)
                 .join("\n");
 
             return `| 参数 | 说明 | 类型 | 默认值 |\n| --- | --- | --- | --- |\n${rows}\n`;
@@ -301,14 +281,7 @@ function formatPropertyTables(source) {
 function compactMemberSections(source) {
     return source.replace(SECTION_RE, (full, heading, body) => {
         const kind = heading.match(/#### (\w+)/)?.[1];
-        if (kind === "Properties") {
-            return full
-                .replace("#### Properties", "#### 属性")
-                .replace(
-                    /(\| Property\b.*\|\n\| [-| ]+\|\n)((?:\|.*\|\n)+)/,
-                    (block) => formatPropertyTables(block),
-                );
-        }
+        if (kind === "Properties") return full;
 
         if (!body.includes("#####")) {
             if (kind === "Methods") return full.replace("#### Methods", "#### 方法");

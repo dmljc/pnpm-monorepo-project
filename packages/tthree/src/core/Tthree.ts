@@ -80,6 +80,7 @@ import { validateOptions } from "../config/validators";
  *
  * // 初始化并启动渲染循环
  * app.init();
+ *
  * await app.loadModel("/models/character.glb");
  *
  * // 在组件卸载或场景不再使用时调用：

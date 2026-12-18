@@ -40,9 +40,9 @@ export interface LoadProgress {
 }
 
 export interface LoadModelOptions {
-    /** 默认自动入景。关闭时实例准备好即完成，且不调整相机。 */
+    /** 自动加入场景，默认 `true`。关闭时实例准备好即完成，且不调整相机。 */
     autoAddToScene?: boolean;
-    /** 默认仅内置相机首次入景时取景。true 强制取景，false 保持视角。 */
+    /** 内置相机在首个模型入景时自动取景。`true` 强制取景，`false` 保持视角。 */
     fitCamera?: boolean;
     /** 相机适配边距系数，默认 1.2。 */
     padding?: number;
