@@ -30,7 +30,7 @@ export class ResizeManager {
     /**
      * 获取容器尺寸
      *
-     * @returns 容器宽度和高度
+     * @returns 容器的宽度和高度（像素）
      */
     public getContainerSize(): { width: number; height: number } {
         const rect = this.container.getBoundingClientRect();
@@ -51,6 +51,8 @@ export class ResizeManager {
      * 2. 性能优势
      *    - ResizeObserver 由浏览器优化，性能更好
      *    - 回调在布局完成后触发，避免重复计算
+     *
+     * @returns void
      */
     public start(): void {
         if (this.resizeObserver) {
@@ -66,6 +68,8 @@ export class ResizeManager {
 
     /**
      * 处理容器尺寸变化
+     *
+     * @returns void
      */
     private handleResize(): void {
         const { width, height } = this.getContainerSize();
@@ -74,6 +78,8 @@ export class ResizeManager {
 
     /**
      * 停止尺寸监听
+     *
+     * @returns void
      */
     public stop(): void {
         if (this.resizeObserver) {
@@ -84,6 +90,8 @@ export class ResizeManager {
 
     /**
      * 释放资源
+     *
+     * @returns void
      */
     public dispose(): void {
         this.stop();

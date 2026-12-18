@@ -16,16 +16,34 @@ import {
 
 /** 具有 dispose 方法的对象 */
 interface Disposable {
+    /**
+     * 释放资源
+     *
+     * @returns void
+     */
     dispose(): void;
 }
 
-/** 同一次清理中，共享的几何、材质和纹理只释放一次。 */
+/**
+ * 释放资源并登记，避免同一次清理中重复释放
+ *
+ * @param resource - 待释放的资源
+ * @param seen - 本次清理中已释放的资源集合
+ * @returns void
+ */
 function release(resource: Disposable, seen: Set<Disposable>) {
     if (seen.has(resource)) return;
     seen.add(resource);
     resource.dispose();
 }
 
+/**
+ * 释放材质属性直接引用的纹理
+ *
+ * @param material - 待清理的材质
+ * @param seen - 本次清理中已释放的资源集合
+ * @returns void
+ */
 export function disposeMaterialTextures(
     material: Material,
     seen = new Set<Disposable>(),
@@ -35,6 +53,13 @@ export function disposeMaterialTextures(
     }
 }
 
+/**
+ * 释放单个或多个材质及其纹理
+ *
+ * @param material - 待清理的材质
+ * @param seen - 本次清理中已释放的资源集合
+ * @returns void
+ */
 export function disposeMaterial(
     material: Material | Material[] | undefined,
     seen = new Set<Disposable>(),
@@ -47,6 +72,13 @@ export function disposeMaterial(
     }
 }
 
+/**
+ * 释放几何体，跳过已释放的共享资源
+ *
+ * @param geometry - 待释放的几何体
+ * @param seen - 本次清理中已释放的资源集合
+ * @returns void
+ */
 export function disposeGeometry(
     geometry: BufferGeometry | undefined,
     seen = new Set<Disposable>(),
@@ -54,7 +86,12 @@ export function disposeGeometry(
     if (geometry) release(geometry, seen);
 }
 
-/** 支持多场景 glTF，共享一份资源去重记录。 */
+/**
+ * 递归释放一个或多个对象树的资源，跨场景共享的资源只释放一次
+ *
+ * @param root - 待清理的根节点或根节点数组
+ * @returns void
+ */
 export function disposeObject(root: Object3D | Object3D[]): void {
     const seen = new Set<Disposable>();
     function visit(object: Object3D) {

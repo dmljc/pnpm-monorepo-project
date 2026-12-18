@@ -36,24 +36,19 @@ export type SceneManagerConfig = Pick<
 /**
  * 场景管理器
  *
- * 负责场景的创建、配置、对象管理和资源清理
- * ## 使用示例
+ * 负责场景的创建、配置、对象管理和资源清理。
  *
+ * @example
  * ```typescript
- * import { SceneManager } from 'tthree';
+ * import { SceneManager } from "tthree";
  *
  * const manager = new SceneManager({
- *   helpers: ["grid", "axes"]
+ *     helpers: ["grid", "axes"],
  * });
  *
- * // 创建场景
  * const scene = manager.createScene();
- *
- * // 添加网格对象
  * const mesh = new Mesh(geometry, material);
  * manager.addMesh(mesh);
- *
- * // 移除网格对象
  * manager.removeMesh(mesh);
  * ```
  */
@@ -61,16 +56,22 @@ export class SceneManager {
     /** 场景实例 */
     public scene: Scene | undefined;
 
+    /** 业务侧通过 addMesh 添加的网格，销毁时仅移出场景 */
+    private readonly externalMeshes = new WeakSet<Object3D>();
+
     /** 场景配置 */
     private readonly config: SceneManagerConfig & { shadows: number };
 
+    /** 环境光或半球光 */
     private ambientLight?: AmbientLight | HemisphereLight;
 
     /** 投射阴影的方向光 */
     private directionalLight: DirectionalLight | undefined;
 
-    /** 已加载内容的包围盒，加载后用来摆一次阴影 */
+    /** 已加载内容的包围盒，用于调整阴影范围 */
     private contentBox: Box3 | undefined;
+
+    /** 已计入阴影包围盒的根节点 */
     private readonly shadowRoots = new WeakSet<Object3D>();
 
     /** 方向光 Helper */
@@ -91,7 +92,7 @@ export class SceneManager {
     }
 
     /**
-     * 创建网格
+     * 创建地面网格辅助线
      *
      * @returns 网格实例
      */
@@ -106,7 +107,7 @@ export class SceneManager {
     }
 
     /**
-     * 创建坐标轴
+     * 创建坐标轴辅助线
      *
      * @returns 坐标轴实例
      */
@@ -115,8 +116,9 @@ export class SceneManager {
     }
 
     /**
-     * 创建场景
+     * 创建场景，并按配置挂载灯光与调试辅助线
      *
+     * @param maxTextureSize - 设备允许的最大纹理边长，用于限制阴影贴图尺寸
      * @returns 配置好的场景实例
      */
     public createScene(maxTextureSize = Infinity): Scene {
@@ -149,7 +151,6 @@ export class SceneManager {
         this.scene = scene;
         this.refreshLightHelpers();
 
-        // 添加网格和坐标轴（根据配置）
         if (this.config.helpers?.includes("grid")) {
             scene.add(this.createGrid());
         }
@@ -161,7 +162,11 @@ export class SceneManager {
         return scene;
     }
 
-    /** 内置天空加载成功后再切换光照，避免加载失败时暗部失去补光。 */
+    /**
+     * 内置天空加载成功后切换为半球光补光
+     *
+     * @returns void
+     */
     public applySkyLighting(): void {
         if (!this.scene || !this.ambientLight || !this.directionalLight) return;
         const sky = SCENE_DEFAULTS.ENVIRONMENT;
@@ -180,6 +185,8 @@ export class SceneManager {
 
     /**
      * 按当前包围盒重建灯光相关 Helper
+     *
+     * @returns void
      */
     private refreshLightHelpers(): void {
         if (!this.scene || !this.directionalLight) return;
@@ -222,6 +229,8 @@ export class SceneManager {
 
     /**
      * 同步灯光与阴影 Helper（光源位姿变化后调用）
+     *
+     * @returns void
      */
     private syncLightHelpers(): void {
         this.lightHelper?.update();
@@ -229,9 +238,10 @@ export class SceneManager {
     }
 
     /**
-     * 向场景添加网格对象
+     * 向场景添加网格对象，不接管几何体、材质和纹理
      *
      * @param mesh - 要添加的网格对象
+     * @returns void
      */
     public addMesh(mesh: Mesh): void {
         if (!this.scene) {
@@ -239,14 +249,16 @@ export class SceneManager {
         }
 
         enableObjectShadows(mesh);
+        this.externalMeshes.add(mesh);
         this.scene.add(mesh);
         this.noteShadowContent(mesh);
     }
 
     /**
-     * 把新加入的模型并进阴影包围范围。
+     * 将新加入的模型并入阴影包围范围
      *
-     * @param roots - 模型或网格
+     * @param roots - 模型或网格根节点
+     * @returns void
      */
     public noteShadowContent(...roots: Object3D[]): void {
         const box = new Box3();
@@ -268,7 +280,7 @@ export class SceneManager {
     }
 
     /**
-     * 标记下一帧重算阴影贴图。小车移动、设备位姿变化后调用。
+     * 标记下一帧重算阴影贴图
      *
      * @returns 是否已成功标记
      */
@@ -280,15 +292,20 @@ export class SceneManager {
         return true;
     }
 
-    /** 当前是否启用了按需阴影 */
+    /**
+     * 判断当前是否启用了按需阴影
+     *
+     * @returns 是否启用阴影
+     */
     public getEnableShadows(): boolean {
         return this.directionalLight?.castShadow ?? false;
     }
 
     /**
-     * 从场景移除网格对象
+     * 从场景移除网格对象，不释放其几何体、材质和纹理
      *
      * @param mesh - 要移除的网格对象
+     * @returns void
      */
     public removeMesh(mesh: Mesh): void {
         if (!this.scene) {
@@ -299,7 +316,11 @@ export class SceneManager {
         this.refreshShadowContent();
     }
 
-    /** 移除内容后重新计算阴影范围，不计入灯光和辅助线。 */
+    /**
+     * 移除内容后重新计算阴影范围，不计入灯光和辅助线
+     *
+     * @returns void
+     */
     public refreshShadowContent(): void {
         if (!this.scene) return;
         this.contentBox = undefined;
@@ -312,18 +333,32 @@ export class SceneManager {
     }
 
     /**
-     * 释放场景管理器占用的资源
+     * 释放场景管理器占用的资源；业务网格仅移出场景
+     *
+     * @returns void
      */
     public dispose(): void {
         if (this.scene) {
-            // 使用递归释放场景中所有对象的资源
-            disposeObject(this.scene);
+            const scene = this.scene;
             this.scene = undefined;
             this.ambientLight = undefined;
             this.directionalLight = undefined;
             this.contentBox = undefined;
             this.lightHelper = undefined;
             this.shadowCameraHelper = undefined;
+
+            const external: Object3D[] = [];
+            scene.traverse((node) => {
+                if (this.externalMeshes.has(node)) external.push(node);
+            });
+            for (const mesh of external) {
+                try {
+                    mesh.removeFromParent();
+                } catch (error) {
+                    console.warn("[Tthree] 移除业务网格失败", error);
+                }
+            }
+            disposeObject(scene);
         }
     }
 }

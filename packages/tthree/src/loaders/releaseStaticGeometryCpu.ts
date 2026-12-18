@@ -37,6 +37,7 @@ let logTimer: ReturnType<typeof setTimeout> | undefined;
  * 包围盒会先算好，视锥裁剪仍然有效。
  *
  * @param root - 已经加载好的模型根节点
+ * @returns void
  */
 export function releaseStaticGeometryCpu(root: Object3D): void {
     // 这些几何还要在 CPU 上读顶点，不能在上传后清空。
@@ -128,6 +129,7 @@ function uploadTarget(attribute: BufferAttribute): UploadTarget | undefined {
  * 把本轮释放的 CPU 顶点字节数汇总后打一条日志。
  *
  * @param bytes - 本次释放的字节数
+ * @returns void
  */
 function noteFreed(bytes: number): void {
     freedBytes += bytes;

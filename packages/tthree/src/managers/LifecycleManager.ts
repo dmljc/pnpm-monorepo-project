@@ -1,65 +1,117 @@
+type LifecycleState =
+    "created" | "initializing" | "initialized" | "disposing" | "disposed";
+
 /**
  * 生命周期管理器
  *
- * 负责管理应用的生命周期状态和资源清理
+ * 负责应用状态转换、扩展清理回调，以及初始化期间延迟销毁。
  */
 export class LifecycleManager {
-    /** 是否已初始化 */
-    private initialized: boolean = false;
+    /** 当前生命周期状态 */
+    private state: LifecycleState = "created";
 
-    /** 资源释放回调列表 */
-    private disposers: Array<() => void> = [];
+    /** 初始化期间是否已请求销毁 */
+    private disposeRequested = false;
 
-    /**
-     * 获取初始化状态
-     *
-     * @returns 是否已初始化
-     */
-    public isInitialized(): boolean {
-        return this.initialized;
+    /** 销毁时执行的扩展清理回调 */
+    private readonly disposers: Array<() => void> = [];
+
+    /** 是否已完成初始化 */
+    get isInitialized(): boolean {
+        return this.state === "initialized";
+    }
+
+    /** 是否已进入或完成销毁 */
+    get isDisposed(): boolean {
+        return (
+            this.disposeRequested ||
+            this.state === "disposing" ||
+            this.state === "disposed"
+        );
     }
 
     /**
-     * 设置初始化状态
+     * 进入初始化状态
      *
-     * @param value - 是否已初始化
+     * @returns void
      */
-    public setInitialized(value: boolean): void {
-        this.initialized = value;
+    beginInit(): void {
+        if (this.isDisposed) throw new Error("Tthree 已销毁，请创建新实例");
+        if (this.state !== "created") throw new Error("Tthree 正在初始化");
+        this.state = "initializing";
     }
 
     /**
-     * 注册一个在销毁时执行的清理函数
+     * 标记初始化完成
+     *
+     * @returns void
+     */
+    finishInit(): void {
+        if (this.disposeRequested)
+            throw new Error("Tthree 初始化期间已请求销毁");
+        this.state = "initialized";
+    }
+
+    /**
+     * 取消未完成的初始化，恢复为已创建状态
+     *
+     * @returns void
+     */
+    cancelInit(): void {
+        this.disposeRequested = false;
+        this.state = "created";
+    }
+
+    /**
+     * 注册销毁时执行的清理回调
      *
      * @param disposer - 清理函数
+     * @returns void
      */
-    public addDisposer(disposer: () => void): void {
+    addDisposer(disposer: () => void): void {
+        if (this.isDisposed) throw new Error("Tthree 已销毁，无法注册清理回调");
         this.disposers.push(disposer);
     }
 
     /**
-     * 执行所有注册的清理函数
+     * 开始销毁。初始化进行中时仅记录请求，返回 false。
+     *
+     * @returns 是否可以立即执行释放
      */
-    public dispose(): void {
-        if (this.disposers.length > 0) {
-            for (const disposer of this.disposers) {
-                try {
-                    disposer();
-                } catch (err) {
-                    console.warn("[LifecycleManager] disposer 执行失败", err);
-                }
-            }
-            this.disposers = [];
+    beginDispose(): boolean {
+        if (this.isDisposed) return false;
+        // DOM 挂载回调可能同步请求销毁，等初始化退出后再回滚。
+        if (this.state === "initializing") {
+            this.disposeRequested = true;
+            return false;
         }
+        this.state = "disposing";
+        return true;
     }
 
     /**
-     * 获取已注册的清理函数数量
+     * 执行并清空扩展清理回调
      *
-     * @returns 清理函数数量
+     * @returns void
      */
-    public getDisposersCount(): number {
-        return this.disposers.length;
+    runDisposers(): void {
+        for (const disposer of this.disposers) {
+            try {
+                disposer();
+            } catch (error) {
+                console.warn("[Tthree] 扩展清理回调执行失败", error);
+            }
+        }
+        this.disposers.length = 0;
+    }
+
+    /**
+     * 标记销毁完成
+     *
+     * @returns void
+     */
+    finishDispose(): void {
+        this.state = "disposed";
     }
 }
 

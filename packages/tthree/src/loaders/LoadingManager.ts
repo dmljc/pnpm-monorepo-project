@@ -82,6 +82,8 @@ export class LoadingManager {
 
     /**
      * 绑定 Three.js LoadingManager 回调
+     *
+     * @returns void
      */
     private setupCallbacks(): void {
         // 开始加载回调
@@ -173,6 +175,8 @@ export class LoadingManager {
 
     /**
      * 重置加载统计信息
+     *
+     * @returns void
      */
     public resetStats(): void {
         this.stats = {
@@ -188,6 +192,7 @@ export class LoadingManager {
      * 更新配置
      *
      * @param config - 新的配置选项
+     * @returns void
      */
     public updateConfig(config: Partial<LoadingManagerConfig>): void {
         this.config = { ...this.config, ...config };
@@ -196,6 +201,8 @@ export class LoadingManager {
 
     /**
      * 释放加载管理器占用的资源
+     *
+     * @returns void
      */
     public dispose(): void {
         // 清理回调

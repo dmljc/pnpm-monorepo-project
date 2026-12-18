@@ -33,8 +33,10 @@ export class CameraController {
     /** 控制器实例 */
     public controls: OrbitControls | undefined;
 
+    /** 内置创建的默认相机，用于判断是否可自动调整视场角 */
     private defaultCamera?: PerspectiveCamera;
 
+    /** 初始化时保存的相机与控制器视角 */
     private initialView?: {
         position: Vector3;
         quaternion: PerspectiveCamera["quaternion"];
@@ -69,7 +71,11 @@ export class CameraController {
         this.showCameraHelper = config.showCameraHelper === true;
     }
 
-    /** 在相机和控制器就绪后保存初始视角，不复制场景子节点。 */
+    /**
+     * 在相机和控制器就绪后保存初始视角，不复制场景子节点
+     *
+     * @returns void
+     */
     public saveInitialView(): void {
         if (!this.camera) return;
         const { position, quaternion, up, near, far, fov, zoom } = this.camera;
@@ -85,7 +91,11 @@ export class CameraController {
         };
     }
 
-    /** 恢复已保存的投影和姿态，保留 resize 更新后的 aspect。 */
+    /**
+     * 恢复已保存的投影和姿态，保留 resize 更新后的 aspect
+     *
+     * @returns void
+     */
     public resetView(): void {
         const { camera, controls, initialView: view } = this;
         if (!camera || !view) return;
@@ -109,7 +119,13 @@ export class CameraController {
         this.update();
     }
 
-    /** 调整相机和控制器目标，使指定对象进入视野。 */
+    /**
+     * 调整相机和控制器目标，使指定对象进入视野
+     *
+     * @param object - 目标对象或对象列表
+     * @param padding - 取景留白系数
+     * @returns void
+     */
     public fitToObject(object: Object3D | Object3D[], padding: number): void {
         const camera = this.camera;
         if (!camera) return;
@@ -246,6 +262,7 @@ export class CameraController {
      *
      * @param width - 宽度
      * @param height - 高度
+     * @returns void
      */
     public updateSize(width: number, height: number): void {
         if (!this.camera) return;
@@ -262,6 +279,7 @@ export class CameraController {
      * 将主相机 Helper 挂到场景（需在相机创建之后调用）
      *
      * @param scene - 场景实例
+     * @returns void
      */
     public mountCameraHelper(scene: Scene): void {
         if (!this.showCameraHelper || !this.camera || this.cameraHelper) return;
@@ -271,6 +289,8 @@ export class CameraController {
 
     /**
      * 更新控制器与相机 Helper（在渲染循环中调用）
+     *
+     * @returns void
      */
     public update(): void {
         if (this.controls) {
@@ -290,6 +310,8 @@ export class CameraController {
 
     /**
      * 释放相机控制器占用的资源
+     *
+     * @returns void
      */
     public dispose(): void {
         if (this.controls) {

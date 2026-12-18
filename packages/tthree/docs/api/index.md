@@ -45,31 +45,31 @@ await app.loadModel("/park.glb", {
 
 #### 方法
 
-| 名称                                     | 说明                                                                                                                                      | 参数                                                                                    | 返回值                                                             |
-| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| init {#init}                             | 初始化应用。请在容器挂载后主动调用，创建场景、相机、渲染器与控制器并启动渲染循环。重复调用不会重新初始化；暂停后请用 start() 恢复。       | -                                                                                       | `this`                                                             |
-| getIsRunning {#getisrunning-1}           | 获取应用运行状态                                                                                                                          | -                                                                                       | `boolean`                                                          |
-| getContainer {#getcontainer}             | 获取容器元素                                                                                                                              | -                                                                                       | `HTMLElement`                                                      |
-| addMesh {#addmesh-1}                     | 向场景添加网格对象。使用前请先调用 [Tthree.init](#init)。                                                                                 | `mesh: Mesh`                                                                            | `void`                                                             |
-| removeMesh {#removemesh-1}               | 移除 addMesh 添加的网格。几何、材质和纹理由调用方管理，可重新添加。                                                                       | `mesh: Mesh`                                                                            | `boolean`                                                          |
-| getContainerSize {#getcontainersize}     | 获取容器尺寸                                                                                                                              | -                                                                                       | `object`                                                           |
-| loadModel {#loadmodel}                   | 加载 GLTF/GLB 模型。请先调用 init()，否则 Promise 将被拒绝。模型加载失败时返回 null。                                                     | `url: string, options?: boolean ｜ `[LoadModelOptions](#loadmodeloptions)               | `Promise<`[ModelLoadResult](loaders.md#modelloadresult)` ｜ null>` |
-| loadModels {#loadmodels}                 | 批量加载多个模型。请先调用 init()，否则 Promise 将被拒绝。部分失败不影响其余模型；成功项可按需自动入景。                                  | `urls: string[], options?: boolean ｜ `[LoadModelsOptions](#loadmodelsoptions)          | `Promise<`[ModelLoadResult](loaders.md#modelloadresult)`[]>`       |
-| removeModel {#removemodel}               | 移除本应用加载的实例，接受加载结果或其 model 根节点。重复移除返回 false。 同一 URL 的最后一个实例移除后释放模板缓存，不影响其他实例。     | `target: `[ModelLoadResult](loaders.md#modelloadresult)` ｜ Object3D<Object3DEventMap>` | `boolean`                                                          |
-| clearModels {#clearmodels}               | 清理当前场景内已加载的模型，返回移除数量。保留自定义网格和未入景的预加载实例，不取消在途请求。                                            | -                                                                                       | `number`                                                           |
-| resetCamera {#resetcamera}               | 恢复首批自动取景后的视角，未自动取景时恢复初始化视角。                                                                                    | -                                                                                       | `this`                                                             |
-| start {#start-1}                         | 在 stop() 后恢复绘制，保留场景和帧回调。首次启动请调用 init()。                                                                           | -                                                                                       | `this`                                                             |
-| setPixelRatio {#setpixelratio-1}         | 设置固定渲染像素比并请求重绘，无需重建场景。                                                                                              | `pixelRatio: number`                                                                    | `this`                                                             |
-| afterNextRender {#afternextrender}       | 请求重绘，在下一次场景及后处理绘制提交后回调一次。销毁时取消。请先调用 init()，未初始化时抛出错误。暂停期间注册的回调将在恢复绘制后执行。 | `callback: () => void`                                                                  | `this`                                                             |
-| invalidate {#invalidate}                 | 直接修改模型、轨迹或告警材质后请求重绘。同一帧内多次调用只绘制一次。                                                                      | -                                                                                       | `this`                                                             |
-| updateShadows {#updateshadows-1}         | 请求下一帧重算阴影贴图并重绘。 静态场景加载后会自动冻结；小车移动、设备位姿变化时再调用。                                                 | -                                                                                       | `this`                                                             |
-| fitCameraToObject {#fitcameratoobject}   | 将相机取景到指定对象，适用于单体模型预览。                                                                                                | `object: Object3D, padding?: number`                                                    | `this`                                                             |
-| addFrameUpdater {#addframeupdater}       | 注册帧更新回调。请先调用 init()，未初始化时抛出错误。动画结束后应移除回调；画面未变时可返回 false 跳过绘制。                              | `updater: (dt: number, t: number) => unknown`                                           | `this`                                                             |
-| addDisposer {#adddisposer}               | 注册一个在 [Tthree.dispose](#dispose-3) 时执行的清理函数                                                                                  | `disposer: () => void`                                                                  | `this`                                                             |
-| removeFrameUpdater {#removeframeupdater} | 移除帧更新回调                                                                                                                            | `updater: (dt: number, t: number) => void`                                              | `this`                                                             |
-| clearFrameUpdaters {#clearframeupdaters} | 清空所有帧更新回调                                                                                                                        | -                                                                                       | `this`                                                             |
-| stop {#stop-1}                           | 停止应用和动画循环                                                                                                                        | -                                                                                       | `this`                                                             |
-| dispose {#dispose-3}                     | 释放应用占用的所有资源                                                                                                                    | -                                                                                       | `void`                                                             |
+| 名称                                     | 说明                                                                                                                                                                                          | 参数                                                                                    | 返回值                                                             |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| init {#init}                             | 初始化应用。请在容器挂载后主动调用，创建场景、相机、渲染器与控制器并启动渲染循环。重复调用不会重新初始化；暂停后请用 start() 恢复。初始化失败会释放资源并抛出原始错误，销毁后不能再次初始化。 | -                                                                                       | `this`                                                             |
+| getIsRunning {#getisrunning-1}           | 获取应用运行状态                                                                                                                                                                              | -                                                                                       | `boolean`                                                          |
+| getContainer {#getcontainer}             | 获取容器元素                                                                                                                                                                                  | -                                                                                       | `HTMLElement`                                                      |
+| addMesh {#addmesh-1}                     | 向场景添加网格对象，几何体、材质和纹理由调用方管理。使用前请先调用 [Tthree.init](#init)。                                                                                                     | `mesh: Mesh`                                                                            | `void`                                                             |
+| removeMesh {#removemesh-1}               | 移除 addMesh 添加的网格                                                                                                                                                                       | `mesh: Mesh`                                                                            | `boolean`                                                          |
+| getContainerSize {#getcontainersize}     | 获取容器尺寸                                                                                                                                                                                  | -                                                                                       | `object`                                                           |
+| loadModel {#loadmodel}                   | 加载 GLTF/GLB 模型。请先调用 init()，否则 Promise 将被拒绝。模型加载失败时返回 null。                                                                                                         | `url: string, options?: boolean ｜ `[LoadModelOptions](#loadmodeloptions)               | `Promise<`[ModelLoadResult](loaders.md#modelloadresult)` ｜ null>` |
+| loadModels {#loadmodels}                 | 批量加载多个模型。请先调用 init()，否则 Promise 将被拒绝。部分失败不影响其余模型；成功项可按需自动入景。                                                                                      | `urls: string[], options?: boolean ｜ `[LoadModelsOptions](#loadmodelsoptions)          | `Promise<`[ModelLoadResult](loaders.md#modelloadresult)`[]>`       |
+| removeModel {#removemodel}               | 移除本应用加载的实例，接受加载结果或其 model 根节点。重复移除返回 false。 同一 URL 的最后一个实例移除后释放模板缓存，不影响其他实例。                                                         | `target: `[ModelLoadResult](loaders.md#modelloadresult)` ｜ Object3D<Object3DEventMap>` | `boolean`                                                          |
+| clearModels {#clearmodels}               | 清理当前场景内已加载的模型，返回移除数量。保留自定义网格和未入景的预加载实例，不取消在途请求。                                                                                                | -                                                                                       | `number`                                                           |
+| resetCamera {#resetcamera}               | 恢复首批自动取景后的视角，未自动取景时恢复初始化视角。                                                                                                                                        | -                                                                                       | `this`                                                             |
+| start {#start-1}                         | 在 stop() 后恢复绘制，保留场景和帧回调。首次启动请调用 init()。                                                                                                                               | -                                                                                       | `this`                                                             |
+| setPixelRatio {#setpixelratio-1}         | 设置固定渲染像素比并请求重绘，无需重建场景。                                                                                                                                                  | `pixelRatio: number`                                                                    | `this`                                                             |
+| afterNextRender {#afternextrender}       | 请求重绘，在下一次场景及后处理绘制提交后回调一次。销毁时取消。请先调用 init()，未初始化时抛出错误。暂停期间注册的回调将在恢复绘制后执行。                                                     | `callback: () => void`                                                                  | `this`                                                             |
+| invalidate {#invalidate}                 | 直接修改模型、轨迹或告警材质后请求重绘。同一帧内多次调用只绘制一次。                                                                                                                          | -                                                                                       | `this`                                                             |
+| updateShadows {#updateshadows-1}         | 请求下一帧重算阴影贴图并重绘。 静态场景加载后会自动冻结；小车移动、设备位姿变化时再调用。                                                                                                     | -                                                                                       | `this`                                                             |
+| fitCameraToObject {#fitcameratoobject}   | 将相机取景到指定对象，适用于单体模型预览。                                                                                                                                                    | `object: Object3D, padding?: number`                                                    | `this`                                                             |
+| addFrameUpdater {#addframeupdater}       | 注册帧更新回调。请先调用 init()，未初始化时抛出错误。动画结束后应移除回调；画面未变时可返回 false 跳过绘制。                                                                                  | `updater: (dt: number, t: number) => unknown`                                           | `this`                                                             |
+| addDisposer {#adddisposer}               | 注册销毁时执行的清理函数，用于挂接扩展模块的释放逻辑                                                                                                                                          | `disposer: () => void`                                                                  | `this`                                                             |
+| removeFrameUpdater {#removeframeupdater} | 移除帧更新回调                                                                                                                                                                                | `updater: (dt: number, t: number) => void`                                              | `this`                                                             |
+| clearFrameUpdaters {#clearframeupdaters} | 清空所有帧更新回调                                                                                                                                                                            | -                                                                                       | `this`                                                             |
+| stop {#stop-1}                           | 停止应用和动画循环                                                                                                                                                                            | -                                                                                       | `this`                                                             |
+| dispose {#dispose-3}                     | 停止渲染并释放应用资源，重复调用无效。自定义网格仅移出场景，销毁后请创建新实例。                                                                                                              | -                                                                                       | `void`                                                             |
 
 ##### 代码演示
 
@@ -111,14 +111,15 @@ await app.loadModels([
 
 #### 访问器
 
-| 名称                           | 说明                                                            | 类型                                   |
-| ------------------------------ | --------------------------------------------------------------- | -------------------------------------- |
-| stats {#stats}                 | Stats 性能监测实例                                              | `Stats ｜ undefined`                   |
-| scene {#scene}                 | 获取场景实例                                                    | `Scene<Object3DEventMap> ｜ undefined` |
-| camera {#camera}               | 获取相机实例                                                    | `PerspectiveCamera ｜ undefined`       |
-| renderer {#renderer}           | 获取渲染器实例                                                  | `WebGLRenderer ｜ undefined`           |
-| controls {#controls}           | 获取轨道控制器实例                                              | `OrbitControls<Camera> ｜ undefined`   |
-| isInitialized {#isinitialized} | 应用是否已初始化。stop() 不销毁场景，dispose() 后恢复为 false。 | `boolean`                              |
+| 名称                           | 说明                                     | 类型                                   |
+| ------------------------------ | ---------------------------------------- | -------------------------------------- |
+| stats {#stats}                 | Stats 性能监测实例                       | `Stats ｜ undefined`                   |
+| scene {#scene}                 | 场景实例                                 | `Scene<Object3DEventMap> ｜ undefined` |
+| camera {#camera}               | 透视相机实例                             | `PerspectiveCamera ｜ undefined`       |
+| renderer {#renderer}           | WebGL 渲染器实例                         | `WebGLRenderer ｜ undefined`           |
+| controls {#controls}           | 轨道控制器实例                           | `OrbitControls<Camera> ｜ undefined`   |
+| isInitialized {#isinitialized} | 应用是否已完成初始化                     | `boolean`                              |
+| isDisposed {#isdisposed}       | 是否已进入或完成销毁；销毁后需创建新实例 | `boolean`                              |
 
 #### 构造函数
 
@@ -159,18 +160,18 @@ await app.loadModels([
 
 #### 方法
 
-| 名称                                   | 说明                                                  | 参数                                                                                  | 返回值              |
-| -------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------- |
-| saveInitialView {#saveinitialview}     | 在相机和控制器就绪后保存初始视角，不复制场景子节点。  | -                                                                                     | `void`              |
-| resetView {#resetview}                 | 恢复已保存的投影和姿态，保留 resize 更新后的 aspect。 | -                                                                                     | `void`              |
-| fitToObject {#fittoobject}             | 调整相机和控制器目标，使指定对象进入视野。            | `object: Object3D<Object3DEventMap> ｜ Object3D<Object3DEventMap>[], padding: number` | `void`              |
-| createCamera {#createcamera}           | 创建透视相机                                          | -                                                                                     | `PerspectiveCamera` |
-| createControls {#createcontrols}       | 创建轨道控制器                                        | `rendererDomElement: HTMLElement`                                                     | `OrbitControls`     |
-| updateSize {#updatesize}               | 更新相机尺寸                                          | `width: number, height: number`                                                       | `void`              |
-| mountCameraHelper {#mountcamerahelper} | 将主相机 Helper 挂到场景（需在相机创建之后调用）      | `scene: Scene`                                                                        | `void`              |
-| update {#update}                       | 更新控制器与相机 Helper（在渲染循环中调用）           | -                                                                                     | `void`              |
-| getEnableControls {#getenablecontrols} | 获取是否启用控制器                                    | -                                                                                     | `boolean`           |
-| dispose {#dispose}                     | 释放相机控制器占用的资源                              | -                                                                                     | `void`              |
+| 名称                                   | 说明                                                | 参数                                                                                  | 返回值              |
+| -------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------- |
+| saveInitialView {#saveinitialview}     | 在相机和控制器就绪后保存初始视角，不复制场景子节点  | -                                                                                     | `void`              |
+| resetView {#resetview}                 | 恢复已保存的投影和姿态，保留 resize 更新后的 aspect | -                                                                                     | `void`              |
+| fitToObject {#fittoobject}             | 调整相机和控制器目标，使指定对象进入视野            | `object: Object3D<Object3DEventMap> ｜ Object3D<Object3DEventMap>[], padding: number` | `void`              |
+| createCamera {#createcamera}           | 创建透视相机                                        | -                                                                                     | `PerspectiveCamera` |
+| createControls {#createcontrols}       | 创建轨道控制器                                      | `rendererDomElement: HTMLElement`                                                     | `OrbitControls`     |
+| updateSize {#updatesize}               | 更新相机尺寸                                        | `width: number, height: number`                                                       | `void`              |
+| mountCameraHelper {#mountcamerahelper} | 将主相机 Helper 挂到场景（需在相机创建之后调用）    | `scene: Scene`                                                                        | `void`              |
+| update {#update}                       | 更新控制器与相机 Helper（在渲染循环中调用）         | -                                                                                     | `void`              |
+| getEnableControls {#getenablecontrols} | 获取是否启用控制器                                  | -                                                                                     | `boolean`           |
+| dispose {#dispose}                     | 释放相机控制器占用的资源                            | -                                                                                     | `void`              |
 
 ### RenderEngine {#renderengine}
 
@@ -209,29 +210,29 @@ engine.start(() => {
 
 #### 方法
 
-| 名称                             | 说明                                         | 参数                                                              | 返回值          |
-| -------------------------------- | -------------------------------------------- | ----------------------------------------------------------------- | --------------- |
-| createRenderer {#createrenderer} | 内置和外部渲染器共享挂载、阴影及像素比设置。 | -                                                                 | `WebGLRenderer` |
-| setSize {#setsize}               | 设置渲染器尺寸                               | `width: number, height: number`                                   | `void`          |
-| setPixelRatio {#setpixelratio}   | 设置固定像素比，初始化前调用也会保留。       | `ratio: number`                                                   | `void`          |
-| render {#render}                 | 渲染一帧                                     | `scene: Scene, camera: PerspectiveCamera, cameraMoving?: boolean` | `void`          |
-| start {#start}                   | 启动渲染循环                                 | `callback: () => void`                                            | `void`          |
-| stop {#stop}                     | 停止渲染循环                                 | -                                                                 | `void`          |
-| getTimeData {#gettimedata}       | 获取帧时间数据                               | -                                                                 | `object`        |
-| getIsRunning {#getisrunning}     | 获取是否正在运行                             | -                                                                 | `boolean`       |
-| dispose {#dispose-1}             | 释放渲染引擎占用的资源                       | -                                                                 | `void`          |
+| 名称                             | 说明                                     | 参数                                                              | 返回值          |
+| -------------------------------- | ---------------------------------------- | ----------------------------------------------------------------- | --------------- |
+| createRenderer {#createrenderer} | 创建或复用渲染器，统一挂载、阴影与像素比 | -                                                                 | `WebGLRenderer` |
+| setSize {#setsize}               | 设置渲染器尺寸                           | `width: number, height: number`                                   | `void`          |
+| setPixelRatio {#setpixelratio}   | 设置固定像素比，初始化前调用也会保留     | `ratio: number`                                                   | `void`          |
+| render {#render}                 | 渲染一帧                                 | `scene: Scene, camera: PerspectiveCamera, cameraMoving?: boolean` | `void`          |
+| start {#start}                   | 启动渲染循环                             | `callback: () => void`                                            | `void`          |
+| stop {#stop}                     | 停止渲染循环                             | -                                                                 | `void`          |
+| getTimeData {#gettimedata}       | 获取帧时间数据                           | -                                                                 | `object`        |
+| getIsRunning {#getisrunning}     | 获取是否正在运行                         | -                                                                 | `boolean`       |
+| dispose {#dispose-1}             | 释放渲染引擎占用的资源                   | -                                                                 | `void`          |
 
 #### 访问器
 
-| 名称                                       | 说明                             | 类型      |
-| ------------------------------------------ | -------------------------------- | --------- |
-| needsQualityRestore {#needsqualityrestore} | 相机停稳后是否需要补绘完整画质。 | `boolean` |
+| 名称                                       | 说明                           | 类型      |
+| ------------------------------------------ | ------------------------------ | --------- |
+| needsQualityRestore {#needsqualityrestore} | 相机停稳后是否需要补绘完整画质 | `boolean` |
 
 ### SceneManager {#scenemanager}
 
 场景管理器
 
-负责场景的创建、配置、对象管理和资源清理
+负责场景的创建、配置、对象管理和资源清理。
 
 #### 代码演示
 
@@ -242,14 +243,9 @@ const manager = new SceneManager({
     helpers: ["grid", "axes"],
 });
 
-// 创建场景
 const scene = manager.createScene();
-
-// 添加网格对象
 const mesh = new Mesh(geometry, material);
 manager.addMesh(mesh);
-
-// 移除网格对象
 manager.removeMesh(mesh);
 ```
 
@@ -261,17 +257,17 @@ manager.removeMesh(mesh);
 
 #### 方法
 
-| 名称                                         | 说明                                                       | 参数                                     | 返回值    |
-| -------------------------------------------- | ---------------------------------------------------------- | ---------------------------------------- | --------- |
-| createScene {#createscene}                   | 创建场景                                                   | `maxTextureSize?: number`                | `Scene`   |
-| applySkyLighting {#applyskylighting}         | 内置天空加载成功后再切换光照，避免加载失败时暗部失去补光。 | -                                        | `void`    |
-| addMesh {#addmesh}                           | 向场景添加网格对象                                         | `mesh: Mesh`                             | `void`    |
-| noteShadowContent {#noteshadowcontent}       | 把新加入的模型并进阴影包围范围。                           | `...roots: Object3D<Object3DEventMap>[]` | `void`    |
-| updateShadows {#updateshadows}               | 标记下一帧重算阴影贴图。小车移动、设备位姿变化后调用。     | -                                        | `boolean` |
-| getEnableShadows {#getenableshadows}         | 当前是否启用了按需阴影                                     | -                                        | `boolean` |
-| removeMesh {#removemesh}                     | 从场景移除网格对象                                         | `mesh: Mesh`                             | `void`    |
-| refreshShadowContent {#refreshshadowcontent} | 移除内容后重新计算阴影范围，不计入灯光和辅助线。           | -                                        | `void`    |
-| dispose {#dispose-2}                         | 释放场景管理器占用的资源                                   | -                                        | `void`    |
+| 名称                                         | 说明                                           | 参数                                     | 返回值    |
+| -------------------------------------------- | ---------------------------------------------- | ---------------------------------------- | --------- |
+| createScene {#createscene}                   | 创建场景，并按配置挂载灯光与调试辅助线         | `maxTextureSize?: number`                | `Scene`   |
+| applySkyLighting {#applyskylighting}         | 内置天空加载成功后切换为半球光补光             | -                                        | `void`    |
+| addMesh {#addmesh}                           | 向场景添加网格对象，不接管几何体、材质和纹理   | `mesh: Mesh`                             | `void`    |
+| noteShadowContent {#noteshadowcontent}       | 将新加入的模型并入阴影包围范围                 | `...roots: Object3D<Object3DEventMap>[]` | `void`    |
+| updateShadows {#updateshadows}               | 标记下一帧重算阴影贴图                         | -                                        | `boolean` |
+| getEnableShadows {#getenableshadows}         | 判断当前是否启用了按需阴影                     | -                                        | `boolean` |
+| removeMesh {#removemesh}                     | 从场景移除网格对象，不释放其几何体、材质和纹理 | `mesh: Mesh`                             | `void`    |
+| refreshShadowContent {#refreshshadowcontent} | 移除内容后重新计算阴影范围，不计入灯光和辅助线 | -                                        | `void`    |
+| dispose {#dispose-2}                         | 释放场景管理器占用的资源；业务网格仅移出场景   | -                                        | `void`    |
 
 ### DracoConfig {#dracoconfig}
 

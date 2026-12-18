@@ -25,10 +25,20 @@ export class PerformancePanel {
     /** 运行状态数值 */
     private readonly stateNode: HTMLSpanElement;
 
+    /** CPU 耗时显示节点 */
     private readonly cpuNode: HTMLSpanElement;
+
+    /** GPU 耗时显示节点 */
     private readonly gpuNode: HTMLSpanElement;
+
+    /** 上一帧是否发生相机交互 */
     private lastInteraction = false;
 
+    /**
+     * 保存本帧的交互状态，并重置相机变化标记
+     *
+     * @returns void
+     */
     public endFrame(): void {
         this.lastInteraction = this.cameraChanged;
         this.cameraChanged = false;
@@ -72,6 +82,8 @@ export class PerformancePanel {
 
     /**
      * 标记下一次绘制由相机变化触发
+     *
+     * @returns void
      */
     public noteCameraChange(): void {
         this.cameraChanged = true;
@@ -81,6 +93,7 @@ export class PerformancePanel {
      * 记录已加载模型的资源清单，供文件大小统计使用
      *
      * @param result - 模型加载结果
+     * @returns void
      */
     public trackModel(result: ModelLoadResult): void {
         if (result.resources) this.files.set(result.model, result.resources);
@@ -116,6 +129,7 @@ export class PerformancePanel {
      * 把面板插入页面。已经插入时不重复插入。
      *
      * @param parent - 挂载父节点，默认 `document.body`
+     * @returns void
      */
     public mount(parent: ParentNode = document.body): void {
         if (this.root.isConnected) return;
@@ -133,6 +147,8 @@ export class PerformancePanel {
      * @param scene - 场景（用于资源与视锥统计）
      * @param camera - 相机（用于视锥统计）
      * @param animating - 本轮是否存在动画更新
+     * @param budget - 交互帧的 CPU 和 GPU 耗时统计
+     * @returns void
      */
     public update(
         renderer: WebGLRenderer,
@@ -196,6 +212,7 @@ export class PerformancePanel {
      * 汇总场景文件大小与三角形总量
      *
      * @param scene - 当前场景
+     * @returns void
      */
     private updateResources(scene: Scene): void {
         const files = new Map<string, ModelResource>();
@@ -229,6 +246,8 @@ export class PerformancePanel {
 
     /**
      * 从页面移除面板。
+     *
+     * @returns void
      */
     public dispose(): void {
         this.root.remove();
@@ -261,6 +280,7 @@ export class PerformancePanel {
  * 套用面板外观。固定在视口左上角、Stats 下方，不拦截画布操作。
  *
  * @param panel - 面板根节点
+ * @returns void
  */
 function applyPanelStyle(panel: HTMLDivElement): void {
     const style = panel.style;
@@ -288,6 +308,7 @@ function applyPanelStyle(panel: HTMLDivElement): void {
  *
  * @param node - 显示数值的节点
  * @param text - 新的文字
+ * @returns void
  */
 function setText(node: HTMLSpanElement, text: string): void {
     if (node.textContent !== text) {

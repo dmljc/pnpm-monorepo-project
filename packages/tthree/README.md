@@ -32,6 +32,90 @@ pnpm add -D @types/three@^0.187.0
 
 可以直接修改或删除旧接口，不必为向后兼容保留旧参数、别名或过渡逻辑。接口变更时，同步更新仓库内的示例和文档。
 
+## 代码编写原则
+
+- 优先使用原生 TypeScript 语法。可空对象只调用一个方法时优先用 `?.`，例如 `this.animationManager?.clearFrameUpdaters()`；多个操作依赖同一条件或判断较复杂时使用 `if`。
+- 生命周期按执行顺序自上而下编写。由 `Tthree` 编排初始化、失败回滚和资源释放，生命周期管理器负责状态转换和清理回调。
+- 简单逻辑直接写，复杂逻辑按职责拆分。允许少量重复，只有在能简化调用、复用明确的业务逻辑时才提取公共函数。不为统一调用形式而包装判空、回调执行或普通资源释放。
+- 可选回调直接使用 `onProgress?.(event)`，必选回调直接使用 `callback()`。不要为了转发参数引入额外的箭头函数、泛型或异步包装。
+- 多个监听器互不依赖时，在循环内对每次调用单独使用 `try/catch`，避免单个同步异常中断后续通知。`try/catch` 不能捕获未等待的 Promise 拒绝；对于不等待返回值的同步通知，业务侧应自行处理异步任务中的异常。
+- 注释遵循下方「注释风格」。核心流程用中文说明执行顺序、资源归属和特殊处理原因，不逐行复述代码。
+- 异常处理不应掩盖正常流程。初始化失败时保留原始错误并回滚已创建资源；`addDisposer()` 注册的清理回调单独捕获异常，避免阻断后续释放。可空对象销毁优先用 `?.`。
+
+## 注释风格
+
+统一使用中文 JSDoc。成员上方留空行；说明写「是什么 / 做什么」，不重复类型名。
+
+### 属性与访问器
+
+单行 `/** … */`，紧贴声明：
+
+```typescript
+/** 场景管理器实例 */
+public sceneManager: SceneManager;
+
+/** 生命周期管理器实例 */
+private lifecycleManager: LifecycleManager;
+
+/** Stats 性能监测实例 */
+public get stats(): Stats | undefined {
+    return this.monitors.stats;
+}
+```
+
+### 方法与构造函数
+
+公开方法（及有一定复杂度的私有方法）统一写成：**函数作用 + `@param` + `@returns`**。每个参数一行；有返回值必写 `@returns`；无返回值统一写 `@returns void`；链式 API 写 `@returns this，支持链式调用`。可按需补充 `@example`。
+
+```typescript
+/**
+ * 移除 addMesh 添加的网格
+ *
+ * @param mesh - 要移除的网格
+ * @returns 是否移除成功
+ */
+public removeMesh(mesh: Mesh): boolean {
+    if (!this.scene || mesh.parent !== this.scene) return false;
+    this.sceneManager.removeMesh(mesh);
+    this.invalidate();
+    return true;
+}
+```
+
+```typescript
+/**
+ * 停止应用和动画循环
+ *
+ * @returns this，支持链式调用
+ */
+public stop(): this { /* ... */ }
+```
+
+```typescript
+/**
+ * 创建 Tthree 实例。构造函数不启动渲染，容器挂载后请显式调用 init()。
+ *
+ * @param config - 应用配置选项
+ */
+constructor(config: TthreeConfig) { /* ... */ }
+```
+
+极短、仅服务当前文件的私有方法可简化，但不混用英文，也不省略关键语义。
+
+### 函数体内
+
+用 `//` 标出步骤或非显而易见的原因，不写「调用 xx」「返回 yy」这类复述：
+
+```typescript
+// 先停止渲染，再执行业务侧清理，最后释放 SDK 管理的资源
+this.stop();
+this.lifecycleManager.runDisposers();
+```
+
+### 配置与接口字段
+
+接口属性继续写「是什么 / 开启关闭或调高调低的差异」，不必硬套方法模板。默认值用 `默认 \`…\``，由文档脚本提取到表格。类型别名、配置常量用单行说明即可。
+
 ## 配置设计原则
 
 新增或修改公开配置时，`Tthree` 和独立加载器遵循以下约定：
@@ -66,6 +150,8 @@ await app.loadModel("/models/scene.glb");
 // 在组件卸载或页面不再使用场景时调用：
 // app.dispose();
 ```
+
+暂停使用 `stop()`，恢复使用 `start()`。`dispose()` 可重复调用，销毁后 `isDisposed` 为 `true`，再次使用需创建新实例。通过 `addMesh()` 添加的网格资源由调用方释放。
 
 ## 项目结构
 

@@ -122,6 +122,8 @@ export class Tthree {
 
     /**
      * 设置尺寸自适应监听
+     *
+     * @returns void
      */
     private setupAutoResize(): void {
         this.resizeManager = new ResizeManager(
@@ -140,27 +142,37 @@ export class Tthree {
     /**
      * 初始化应用
      *
-     * 请在容器挂载后主动调用，创建场景、相机、渲染器与控制器并启动渲染循环。重复调用不会重新初始化；暂停后请用 start() 恢复。
+     * 请在容器挂载后主动调用，创建场景、相机、渲染器与控制器并启动渲染循环。重复调用不会重新初始化；暂停后请用 start() 恢复。初始化失败会释放资源并抛出原始错误，销毁后不能再次初始化。
      *
      * @returns this，支持链式调用
      */
     public init(): this {
-        if (this.isInitialized) {
-            return this;
+        if (this.isInitialized) return this;
+
+        this.lifecycleManager.beginInit();
+        try {
+            this.initialize();
+            this.lifecycleManager.finishInit();
+        } catch (error) {
+            this.lifecycleManager.cancelInit();
+            this.dispose();
+            throw error;
         }
+        return this;
+    }
 
-        const config = this.initOptions;
+    /**
+     * 初始化应用
+     * 初始化场景、相机、渲染器、控制器、辅助器、性能监测管理器、环境贴图、动画管理器、渲染循环
+     *
+     * @returns void
+     */
+    private initialize(): void {
+        const config = this.initOptions; // 初始化配置
 
-        // 初始化场景
-        const renderer = this.renderEngine.createRenderer();
-        this.sceneManager.createScene(renderer.capabilities.maxTextureSize);
-
-        // 初始化相机
-        if (!config.camera) {
-            this.cameraController.createCamera();
-        } else {
-            this.cameraController.camera = config.camera;
-        }
+        // 创建渲染器
+        const renderer = this.renderEngine.createRenderer(); // 创建渲染器
+        this.sceneManager.createScene(renderer.capabilities.maxTextureSize); // 创建场景
 
         // 先按当前容器应用尺寸与像素比，不依赖 ResizeObserver 首次回调时机。
         {
@@ -194,53 +206,36 @@ export class Tthree {
             config,
         );
 
+        // 挂载性能监测管理器
         this.monitors.mount(config.performance, this.animationManager);
-        this.lifecycleManager.setInitialized(true);
+        // 加载环境贴图
         void loadEnvironment(
-            this.sceneManager,
-            config.environment,
-            this.lifecycleManager,
-            () => this.invalidate(),
+            this.sceneManager, // 场景管理器
+            config.environment, // 环境贴图配置
+            this.lifecycleManager, // 生命周期管理器
+            () => this.invalidate(), // 重绘回调
         );
 
         // 启动渲染循环
         this.animationManager.start();
-
-        return this;
     }
 
-    /**
-     * 获取场景实例
-     *
-     * @returns 场景实例
-     */
+    /** 场景实例 */
     public get scene() {
         return this.sceneManager?.scene;
     }
 
-    /**
-     * 获取相机实例
-     *
-     * @returns 透视相机实例
-     */
+    /** 透视相机实例 */
     public get camera() {
         return this.cameraController?.camera;
     }
 
-    /**
-     * 获取渲染器实例
-     *
-     * @returns WebGL 渲染器实例
-     */
+    /** WebGL 渲染器实例 */
     public get renderer() {
         return this.renderEngine?.renderer;
     }
 
-    /**
-     * 获取轨道控制器实例
-     *
-     * @returns OrbitControls 实例
-     */
+    /** 轨道控制器实例 */
     public get controls() {
         return this.cameraController?.controls;
     }
@@ -251,19 +246,21 @@ export class Tthree {
      * @returns 动画管理器实例
      */
     private requireInitialized(): AnimationManager {
+        if (this.isDisposed) throw new Error("Tthree 已销毁，请创建新实例");
         if (!this.isInitialized || !this.animationManager) {
             throw new Error("Tthree 未初始化，请先调用 app.init()");
         }
         return this.animationManager;
     }
 
-    /**
-     * 应用是否已初始化
-     *
-     * @returns 是否已初始化
-     */
+    /** 应用是否已完成初始化 */
     public get isInitialized(): boolean {
-        return this.lifecycleManager.isInitialized();
+        return this.lifecycleManager.isInitialized;
+    }
+
+    /** 是否已进入或完成销毁；销毁后需创建新实例 */
+    public get isDisposed(): boolean {
+        return this.lifecycleManager.isDisposed;
     }
 
     /**
@@ -285,11 +282,12 @@ export class Tthree {
     }
 
     /**
-     * 向场景添加网格对象
+     * 向场景添加网格对象，几何体、材质和纹理由调用方管理。
      *
      * 使用前请先调用 {@link Tthree.init}。
      *
      * @param mesh - 要添加的网格对象
+     * @returns void
      * @example
      * ```typescript
      * const app = new Tthree({
@@ -322,8 +320,7 @@ export class Tthree {
     /**
      * 获取容器尺寸
      *
-     * @returns 容器宽度
-     * @returns 容器高度
+     * @returns 容器的宽度和高度（像素）
      */
     public getContainerSize(): { width: number; height: number } {
         if (this.resizeManager) {
@@ -389,7 +386,8 @@ export class Tthree {
                 ? new LoadProgressTracker(
                       url,
                       config,
-                      () => manager === this.assetLoadManager,
+                      () =>
+                          !this.isDisposed && manager === this.assetLoadManager,
                   )
                 : undefined;
         tracker?.enter("loading");
@@ -471,6 +469,7 @@ export class Tthree {
      * @param manager - 资源加载管理器
      * @param results - 加载的模型结果
      * @param options - 加载模型选项
+     * @returns void
      */
     private fitLoadedModels(
         manager: AssetLoadManager,
@@ -607,10 +606,10 @@ export class Tthree {
     }
 
     /**
-     * 注册一个在 {@link Tthree.dispose} 时执行的清理函数
+     * 注册销毁时执行的清理函数，用于挂接扩展模块的释放逻辑
      *
-     * @remarks
-     * 用于把扩展模块的清理逻辑挂到 app 的生命周期里。
+     * @param disposer - 清理函数
+     * @returns this，支持链式调用
      */
     public addDisposer(disposer: () => void): this {
         this.lifecycleManager.addDisposer(disposer);
@@ -624,9 +623,7 @@ export class Tthree {
      * @returns this，支持链式调用
      */
     public removeFrameUpdater(updater: (dt: number, t: number) => void): this {
-        if (this.animationManager) {
-            this.animationManager.removeFrameUpdater(updater);
-        }
+        this.animationManager?.removeFrameUpdater(updater);
         return this;
     }
 
@@ -636,9 +633,7 @@ export class Tthree {
      * @returns this，支持链式调用
      */
     public clearFrameUpdaters(): this {
-        if (this.animationManager) {
-            this.animationManager.clearFrameUpdaters();
-        }
+        this.animationManager?.clearFrameUpdaters();
         return this;
     }
 
@@ -657,41 +652,33 @@ export class Tthree {
     }
 
     /**
-     * 释放应用占用的所有资源
+     * 停止渲染并释放应用资源，重复调用无效。自定义网格仅移出场景，销毁后请创建新实例。
      *
      * @returns void
      */
     public dispose(): void {
-        this.lifecycleManager.setInitialized(false);
+        if (!this.lifecycleManager.beginDispose()) return;
 
-        this.stop();
+        try {
+            // 先停止渲染，再执行业务侧清理，最后释放 SDK 管理的资源
+            this.stop();
+            this.lifecycleManager.runDisposers();
 
-        // 先执行外部扩展的清理，再释放内部管理器
-        this.lifecycleManager.dispose();
-
-        // 释放动画管理器
-        if (this.animationManager) {
-            this.animationManager.dispose();
+            this.animationManager?.dispose();
             this.animationManager = undefined;
-        }
 
-        // 释放尺寸管理器
-        if (this.resizeManager) {
-            this.resizeManager.dispose();
+            this.resizeManager?.dispose();
             this.resizeManager = undefined;
-        }
 
-        // 释放资源加载管理器
-        if (this.assetLoadManager) {
-            this.assetLoadManager.dispose();
+            this.assetLoadManager?.dispose();
             this.assetLoadManager = undefined;
+
+            this.monitors.dispose();
+            this.cameraController.dispose();
+            this.sceneManager.dispose();
+            this.renderEngine.dispose();
+        } finally {
+            this.lifecycleManager.finishDispose();
         }
-
-        this.monitors.dispose();
-
-        // 释放核心模块
-        this.cameraController.dispose();
-        this.sceneManager.dispose();
-        this.renderEngine.dispose();
     }
 }

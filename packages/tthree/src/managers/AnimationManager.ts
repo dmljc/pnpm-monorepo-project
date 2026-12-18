@@ -1,5 +1,4 @@
 import { INTERACTION_DEFAULTS } from "../config/defaults";
-import { notify } from "../utils/notify";
 import { InteractionBudget } from "../core/InteractionBudget";
 import { watchVisibility } from "./LifecycleManager";
 import type { Scene, PerspectiveCamera } from "three";
@@ -38,8 +37,16 @@ export class AnimationManager {
 
     /** 是否需要在本帧提交绘制 */
     private dirty = true;
+
+    /** 下一帧绘制提交后执行的回调 */
     private readonly afterRender: Array<() => void> = [];
 
+    /**
+     * 在下一次绘制提交后执行回调
+     *
+     * @param callback - 绘制完成后的回调
+     * @returns void
+     */
     public afterNextRender(callback: () => void): void {
         this.afterRender.push(callback);
         this.invalidate();
@@ -48,29 +55,58 @@ export class AnimationManager {
     /** 页面恢复可见时的业务同步回调 */
     private readonly onVisibilityResume?: TthreeConfig["onVisibilityResume"];
 
+    /** 渲染循环是否处于活动状态 */
+    private active = false;
+
     /** 取消页面可见性监听 */
     private stopWatchingVisibility?: () => void;
 
+    /** 交互预算与采样 */
     private readonly budget = new InteractionBudget();
+
+    /** 相机是否正在交互 */
     private interacting = false;
+
+    /**
+     * 交互开始时的处理
+     *
+     * @returns void
+     */
     private readonly onStart = (): void => {
         this.interacting = true;
     };
+
+    /**
+     * 交互结束时的处理
+     *
+     * @returns void
+     */
     private readonly onEnd = (): void => {
         this.interacting = false;
         if (this.restoreQualityAt) this.deferQuality();
     };
 
-    /** 等待输入结束且阻尼停稳，避免慢帧间隙反复触发补绘。 */
+    /**
+     * 推迟高质量补绘，等待输入结束且阻尼停稳
+     *
+     * @returns void
+     */
     private deferQuality(): void {
         this.restoreQualityAt =
             performance.now() + INTERACTION_DEFAULTS.RESTORE_DELAY_MS;
     }
 
+    /** 计划恢复高质量绘制的时间戳 */
     private restoreQualityAt = 0;
+
+    /** 本帧相机是否发生变化 */
     private cameraChanged = false;
 
-    /** 相机变化时标记脏帧并通知性能面板 */
+    /**
+     * 相机变化时标记脏帧并通知性能面板
+     *
+     * @returns void
+     */
     private readonly onCameraChange = (): void => {
         this.cameraChanged = true;
         if (this.renderEngine.needsQualityRestore) {
@@ -85,6 +121,8 @@ export class AnimationManager {
      *
      * @remarks
      * 合并本轮绘制前的所有更新（控制器阻尼、异步加载等），同一帧多次调用只绘制一次
+     *
+     * @returns void
      */
     public readonly invalidate = (): void => {
         this.dirty = true;
@@ -126,6 +164,7 @@ export class AnimationManager {
      * 设置 Stats 实例
      *
      * @param stats - Stats 实例
+     * @returns void
      */
     public setStats(stats: Stats | undefined): void {
         this.stats = stats;
@@ -135,6 +174,7 @@ export class AnimationManager {
      * 设置性能面板。渲染完成后由它记录这一帧。
      *
      * @param panel - 性能面板实例
+     * @returns void
      */
     public setPerformancePanel(panel: PerformancePanel | undefined): void {
         this.performancePanel = panel;
@@ -163,6 +203,8 @@ export class AnimationManager {
      *
      * @remarks
      * 已在运行时直接返回，避免重复绑定监听与循环
+     *
+     * @returns void
      */
     public start(): void {
         // 避免重复启动
@@ -177,6 +219,7 @@ export class AnimationManager {
             throw new Error("场景或相机未初始化，无法启动渲染循环");
         }
 
+        this.active = true;
         const doc = this.renderEngine.renderer?.domElement.ownerDocument;
         if (doc) {
             this.stopWatchingVisibility = watchVisibility(
@@ -203,6 +246,8 @@ export class AnimationManager {
 
     /**
      * 执行单帧更新与按需绘制
+     *
+     * @returns void
      */
     private renderFrame(): void {
         // 页面隐藏时跳过，节省 GPU
@@ -226,7 +271,9 @@ export class AnimationManager {
         // 只有显式返回 false 才表示本次更新无需绘制
         let animating = false;
         for (const updater of this.frameUpdaters) {
-            if (updater(this.deltaTime, this.elapsedTime) !== false) {
+            const changed = updater(this.deltaTime, this.elapsedTime);
+            if (!this.active) return;
+            if (changed !== false) {
                 animating = true;
                 this.invalidate();
             }
@@ -264,7 +311,12 @@ export class AnimationManager {
             ) {
                 // 回调里新注册的任务留到下一次绘制。
                 for (const callback of this.afterRender.splice(0)) {
-                    void notify("afterNextRender", callback);
+                    if (!this.getScene()) break;
+                    try {
+                        callback();
+                    } catch (error) {
+                        console.error("[Tthree] 渲染完成回调异常", error);
+                    }
                 }
             }
         }
@@ -287,6 +339,7 @@ export class AnimationManager {
      * 供需要每帧推进的扩展模块使用
      *
      * @param updater - 每帧调用的回调函数，参数为 (deltaTime, elapsedTime)
+     * @returns void
      *
      * @example
      * ```typescript
@@ -303,6 +356,7 @@ export class AnimationManager {
      * 移除帧更新回调
      *
      * @param updater - 要移除的回调函数
+     * @returns void
      */
     public removeFrameUpdater(updater: (dt: number, t: number) => void): void {
         this.frameUpdaters = this.frameUpdaters.filter(
@@ -312,6 +366,8 @@ export class AnimationManager {
 
     /**
      * 清空所有帧更新回调
+     *
+     * @returns void
      */
     public clearFrameUpdaters(): void {
         this.frameUpdaters = [];
@@ -319,8 +375,12 @@ export class AnimationManager {
 
     /**
      * 停止渲染循环
+     *
+     * @returns void
      */
     public stop(): void {
+        if (!this.active) return;
+        this.active = false;
         this.interacting = false;
         this.cameraChanged = false;
         this.restoreQualityAt = 0;
@@ -348,12 +408,14 @@ export class AnimationManager {
 
     /**
      * 释放资源
+     *
+     * @returns void
      */
     public dispose(): void {
         this.afterRender.length = 0;
         this.clearFrameUpdaters();
         this.performancePanel = undefined;
         this.stats = undefined;
-        this.stop();
+        if (this.active) this.stop();
     }
 }

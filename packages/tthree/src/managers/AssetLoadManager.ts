@@ -15,8 +15,13 @@ export type AssetLoadConfig = import("../core/interface").ModelOptions;
  * 在第一次加载模型时再引入 ModelLoader，避免内核静态依赖 GLTF / Draco。
  */
 export class AssetLoadManager {
+    /** 已加载模型，按场景节点索引 */
     private readonly models = new Map<Object3D, ModelLoadResult>();
+
+    /** 同一 URL 的存活实例数量 */
     private readonly counts = new Map<string, number>();
+
+    /** 是否正在批量清空模型 */
     private clearing = false;
 
     /** 模型加载器实例 */
@@ -156,7 +161,12 @@ export class AssetLoadManager {
         );
     }
 
-    /** 统一处理 result.dispose() 与应用级移除，避免重复释放或遗留引用。 */
+    /**
+     * 跟踪模型实例，统一处理 dispose 与引用计数
+     *
+     * @param result - 模型加载结果
+     * @returns void
+     */
     private track(result: ModelLoadResult): void {
         const { model, url, dispose } = result;
         this.models.set(model, result);
@@ -174,7 +184,11 @@ export class AssetLoadManager {
         };
     }
 
-    /** 按加载完成顺序查找首个仍在场景中的模型，跳过预加载实例。 */
+    /**
+     * 按加载完成顺序查找首个仍在场景中的模型，跳过预加载实例
+     *
+     * @returns 首个已入景模型，未找到时返回 undefined
+     */
     public firstSceneModel(): ModelLoadResult | undefined {
         const scene = this.getScene();
         if (!scene) return;
@@ -187,10 +201,22 @@ export class AssetLoadManager {
         }
     }
 
+    /**
+     * 判断模型是否由本管理器跟踪
+     *
+     * @param model - 场景节点
+     * @returns 是否存在
+     */
     public hasModel(model: Object3D): boolean {
         return this.models.has(model);
     }
 
+    /**
+     * 移除模型实例
+     *
+     * @param target - 加载结果或其根节点
+     * @returns 是否移除成功
+     */
     public removeModel(target: ModelLoadResult | Object3D): boolean {
         const result = this.models.get(
             "model" in target ? target.model : target,
@@ -200,6 +226,11 @@ export class AssetLoadManager {
         return true;
     }
 
+    /**
+     * 清空场景中已入景的模型
+     *
+     * @returns 移除数量
+     */
     public clearModels(): number {
         const scene = this.getScene();
         if (!scene || this.clearing) return 0;
@@ -219,7 +250,9 @@ export class AssetLoadManager {
     }
 
     /**
-     * 释放资源
+     * 释放加载器及跟踪状态
+     *
+     * @returns void
      */
     public dispose(): void {
         this.disposed = true;
@@ -227,9 +260,7 @@ export class AssetLoadManager {
         this.models.clear();
         this.counts.clear();
 
-        if (this.modelLoader) {
-            this.modelLoader.dispose();
-            this.modelLoader = undefined;
-        }
+        this.modelLoader?.dispose();
+        this.modelLoader = undefined;
     }
 }

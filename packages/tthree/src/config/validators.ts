@@ -6,6 +6,12 @@ import {
     SHADOW_MAP_SIZE_LEVELS,
 } from "./constants";
 
+/**
+ * 校验辅助器和性能监测配置，格式或取值不合法时抛出异常
+ *
+ * @param config - 应用配置
+ * @returns void
+ */
 export function validateOptions(config: TthreeConfig) {
     for (const [key, allowed] of [
         ["helpers", HELPERS],
@@ -21,6 +27,13 @@ export function validateOptions(config: TthreeConfig) {
     }
 }
 
+/**
+ * 校验像素比或阴影贴图尺寸是否属于支持的档位
+ *
+ * @param key - 要校验的配置项
+ * @param value - 待校验的档位值
+ * @returns void
+ */
 export function validateLevel(key: "pixelRatio" | "shadows", value: number) {
     const levels =
         key === "pixelRatio" ? PIXEL_RATIO_LEVELS : SHADOW_MAP_SIZE_LEVELS;

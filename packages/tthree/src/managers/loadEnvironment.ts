@@ -4,7 +4,15 @@ import type { EnvironmentConfig } from "../core/interface";
 import type { LifecycleManager } from "./LifecycleManager";
 import { SCENE_DEFAULTS } from "../config/defaults";
 
-/** 异步加载 HDR；Three.js 对等距柱状环境贴图自动执行 PMREM 预过滤。 */
+/**
+ * 异步加载 HDR 环境贴图，由 Three.js 自动执行 PMREM 预过滤
+ *
+ * @param manager - 场景管理器
+ * @param environment - 环境贴图配置
+ * @param lifecycle - 用于登记环境贴图释放回调的生命周期管理器
+ * @param invalidate - 请求重绘的回调
+ * @returns 环境贴图加载任务
+ */
 export async function loadEnvironment(
     manager: SceneManager,
     environment: EnvironmentConfig | undefined,

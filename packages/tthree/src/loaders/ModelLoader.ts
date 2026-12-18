@@ -6,7 +6,6 @@ import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { loadBatch } from "./loadBatch";
 import type { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import { LoadingManager, type LoadingProgress } from "./LoadingManager";
-import { notify } from "../utils/notify";
 import { mergeMeshesByMaterial } from "./mergeMeshesByMaterial";
 import { releaseStaticGeometryCpu } from "./releaseStaticGeometryCpu";
 import { disposeObject } from "../utils";
@@ -34,6 +33,7 @@ interface GltfParserResources {
  * 场景网格仍持有各自顶点；材质与纹理不经此处释放。
  *
  * @param gltf - 已解析完成的 glTF
+ * @returns void
  */
 function releaseLoadedGltf(gltf: GLTF): void {
     const record = gltf as unknown as { parser?: GltfParserResources };
@@ -86,7 +86,11 @@ export type ModelLoaderConfig = ModelOptions;
  * 模型加载结果
  */
 export interface ModelLoadResult {
-    /** 从场景移除实例并释放其引用。共享资源在最后一个引用释放后销毁。 */
+    /**
+     * 从场景移除实例并释放其引用。共享资源在最后一个引用释放后销毁。
+     *
+     * @returns void
+     */
     dispose(): void;
     /** 主文件及外部资源清单 */
     resources?: readonly ModelResource[];
@@ -102,12 +106,30 @@ export interface ModelLoadResult {
 
 /** 模板与实例共享几何、材质和纹理；缓存和每个实例各持有一次引用。 */
 class ModelTemplate {
+    /** 持有模型模板的引用数 */
     private references = 1;
+
+    /**
+     * 创建模型模板并持有初始引用
+     *
+     * @param data - 模板持有的模型数据和资源信息
+     */
     constructor(readonly data: Omit<ModelLoadResult, "dispose">) {}
 
+    /**
+     * 为缓存或模型实例增加一次模板引用
+     *
+     * @returns void
+     */
     retain() {
         this.references++;
     }
+
+    /**
+     * 减少一次模板引用，最后一个引用释放时销毁共享资源
+     *
+     * @returns void
+     */
     release() {
         if (--this.references === 0) {
             disposeObject(this.data.gltf.scenes);
@@ -153,6 +175,8 @@ export class ModelLoader {
 
     /** 已加载的模型缓存 */
     private readonly cache = new Map<string, ModelTemplate>();
+
+    /** 按模型地址共享的加载任务和进度监听器 */
     private readonly pending = new Map<
         string,
         {
@@ -160,8 +184,14 @@ export class ModelLoader {
             listeners: Set<TaskProgress>;
         }
     >();
+
+    /** 尚未释放的模型实例的清理回调 */
     private readonly instances = new Set<() => void>();
+
+    /** 用于在加载器销毁时通知各加载任务的控制器 */
     private readonly lifetime = new AbortController();
+
+    /** 加载器是否已销毁 */
     private get disposed() {
         return this.lifetime.signal.aborted;
     }
@@ -214,6 +244,7 @@ export class ModelLoader {
      * 设置 Draco 解码器
      *
      * @param decoderPath - Draco 解码器路径
+     * @returns Draco 解码器配置任务
      */
     private async setupDracoLoader(decoderPath: string): Promise<void> {
         const { DRACOLoader } =
@@ -262,9 +293,11 @@ export class ModelLoader {
                 promise: this.startTask(url, (stage, percent) => {
                     if (this.disposed) return;
                     for (const listener of listeners) {
-                        void notify("modelProgress", () =>
-                            listener(stage, percent),
-                        );
+                        try {
+                            listener(stage, percent);
+                        } catch (error) {
+                            console.error("[Tthree] 模型进度回调异常", error);
+                        }
                     }
                 }),
             };
@@ -299,12 +332,23 @@ export class ModelLoader {
         }
     }
 
+    /**
+     * 检查加载器状态，已销毁时抛出异常
+     *
+     * @returns void
+     */
     private checkActive(): void {
         if (this.disposed)
             throw new DOMException("模型加载器已销毁", "AbortError");
     }
 
-    /** 立即结束调用方的等待；底层无法中止的解析返回后仍由 loadTemplate 回收。 */
+    /**
+     * 启动模型加载任务，加载器销毁时立即结束等待并回收迟到的结果
+     *
+     * @param url - 模型文件地址
+     * @param report - 接收下载和网格处理进度的回调
+     * @returns 模型模板加载任务
+     */
     private startTask(
         url: string,
         report: TaskProgress,
@@ -327,6 +371,13 @@ export class ModelLoader {
         });
     }
 
+    /**
+     * 加载并解析 glTF，处理网格后创建可共享的模型模板
+     *
+     * @param url - 模型文件地址
+     * @param report - 接收下载和网格处理进度的回调
+     * @returns 解析和处理后的模型模板
+     */
     private async loadTemplate(
         url: string,
         report: TaskProgress,
@@ -357,11 +408,7 @@ export class ModelLoader {
                     (progress) => {
                         if (this.disposed) return;
                         report("processing", progress);
-                        const { onProcessProgress } = this.config;
-                        if (!onProcessProgress) return;
-                        void notify("onProcessProgress", () =>
-                            onProcessProgress(progress, url),
-                        );
+                        this.config.onProcessProgress?.(progress, url);
                     },
                 );
                 if (merged !== gltf.scene) {
@@ -383,6 +430,12 @@ export class ModelLoader {
         }
     }
 
+    /**
+     * 从模板创建模型实例，实例释放时归还模板引用
+     *
+     * @param template - 实例共享的模型模板
+     * @returns 带有独立释放方法的模型实例数据
+     */
     private instantiate(template: ModelTemplate): ModelLoadResult {
         const { gltf } = template.data;
         const scenes = gltf.scenes.map((scene) => clone(scene) as Group);
@@ -448,7 +501,12 @@ export class ModelLoader {
         return cached ? this.instantiate(cached) : undefined;
     }
 
-    /** 清除缓存引用，不影响已返回的模型实例。 */
+    /**
+     * 清除缓存引用，不影响已返回的模型实例。
+     *
+     * @param url - 模型文件地址
+     * @returns 是否移除了已缓存的模板
+     */
     public clearCache(url: string): boolean {
         this.pending.delete(url);
         const cached = this.cache.get(url);
@@ -458,7 +516,11 @@ export class ModelLoader {
         return true;
     }
 
-    /** 清除全部缓存引用。 */
+    /**
+     * 清除全部缓存引用。
+     *
+     * @returns void
+     */
     public clearAllCache(): void {
         this.pending.clear();
         for (const cached of this.cache.values()) cached.release();
@@ -485,6 +547,8 @@ export class ModelLoader {
 
     /**
      * 释放模型加载器占用的资源
+     *
+     * @returns void
      */
     public dispose(): void {
         if (this.disposed) return;

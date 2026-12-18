@@ -23,6 +23,7 @@ import { SCENE_DEFAULTS } from "../config/defaults";
  * 透明材质不投射，避免在地面上留下一块色块。
  *
  * @param root - 模型或单个网格
+ * @returns void
  */
 export function enableObjectShadows(root: Object3D): void {
     root.traverse((child) => {
@@ -53,6 +54,7 @@ export function enableObjectShadows(root: Object3D): void {
  *
  * @param light - 投射阴影的方向光
  * @param box - 已加载内容的世界包围盒
+ * @returns void
  */
 export function fitDirectionalShadow(light: DirectionalLight, box: Box3): void {
     if (box.isEmpty()) return;

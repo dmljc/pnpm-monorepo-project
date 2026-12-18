@@ -521,7 +521,12 @@ function mergeGroup(
     return merged;
 }
 
-/** 对高面数组按世界 XZ 分区，分区内仍遵守 Uint16 顶点预算。 */
+/**
+ * 对高面数组按世界 XZ 分区，分区内仍遵守 Uint16 顶点预算。
+ *
+ * @param members - 共享材质的待合并网格
+ * @returns 按空间分区和顶点数拆分的网格组
+ */
 function chunkMembers(members: MergeMember[]): MergeMember[][] {
     const triangles = members.reduce((sum, { mesh }) => {
         const geometry = mesh.geometry;
@@ -602,6 +607,7 @@ function cloneAttribute(
  * @param target - 合并后的位置数组
  * @param count - 源顶点数量
  * @param vertexOffset - 写入合并缓冲时的顶点起点
+ * @returns void
  */
 function writePosition(
     source: Float32Array,
@@ -633,6 +639,7 @@ function writePosition(
  * @param target - 合并后的法线数组
  * @param count - 源顶点数量
  * @param vertexOffset - 写入合并缓冲时的顶点起点
+ * @returns void
  */
 function writeNormal(
     source: Float32Array,
@@ -668,6 +675,7 @@ function writeNormal(
  * @param target - 合并后的切线数组
  * @param count - 源顶点数量
  * @param vertexOffset - 写入合并缓冲时的顶点起点
+ * @returns void
  */
 function writeTangent(
     source: Float32Array,
@@ -703,6 +711,7 @@ function writeTangent(
  * @param source - 源属性
  * @param target - 合并后的属性
  * @param vertexOffset - 写入合并缓冲时的顶点起点
+ * @returns void
  */
 function copyAttribute(
     source: BufferAttribute,
@@ -749,6 +758,7 @@ function countMeshesIn(root: Object3D): number {
  * 释放几何占用的显存句柄和 CPU 顶点。
  *
  * @param geometry - 不再使用的几何
+ * @returns void
  */
 function releaseGeometry(geometry: BufferGeometry): void {
     // dispose 只通知渲染器删显存，CPU 上的 TypedArray 要自己摘掉。

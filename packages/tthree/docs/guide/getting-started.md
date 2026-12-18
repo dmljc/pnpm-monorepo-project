@@ -111,7 +111,7 @@ if (!result) console.warn("模型加载失败，请检查模型地址");
 
 ### 常用方法与属性
 
-`app.isInitialized` 是只读布尔属性，表示应用是否已初始化。用 `app.getIsRunning()` 判断渲染循环是否正在运行。
+`app.isInitialized` 表示是否已初始化，`app.getIsRunning()` 表示渲染循环是否运行。暂停后可用 `app.start()` 恢复。`app.isDisposed` 为 `true` 时需创建新实例。
 
 | 名称 | 说明 | 参数 | 返回值 |
 | --- | --- | --- | --- |
@@ -126,10 +126,12 @@ if (!result) console.warn("模型加载失败，请检查模型地址");
 | addMesh | 向场景添加网格 | mesh: Mesh | void |
 | removeMesh | 移除自定义网格，不销毁共享资源 | mesh: Mesh | boolean |
 | invalidate | 请求重绘下一帧 | - | this |
-| dispose | 销毁应用并释放资源 | - | void |
+| dispose | 销毁应用并释放 SDK 管理的资源，重复调用无效 | - | void |
 
 ## 使用说明
 
+- **生命周期**：`init()` 失败时自动清理并抛出原始错误。`dispose()` 先停止渲染，再执行 `addDisposer()` 注册的清理回调，最后释放内部资源。销毁后不能重新初始化或注册清理回调。
+- **自定义网格**：`addMesh()` 不转移资源所有权。`removeMesh()` 和 `dispose()` 仅移出网格，几何体、材质和纹理由调用方在不再共享时释放。
 - **外部渲染器**：引擎使用期间独占动画循环。销毁应用时会恢复画布挂载位置、尺寸、像素比和阴影开关，不会销毁外部渲染器。调用方负责恢复原动画循环并最终释放渲染器。
 - **静态几何数据**：默认保留 CPU 副本以支持射线拾取。仅在无需拾取、跨渲染器复用或上下文恢复的纯展示场景中设置 `releaseGeometryCpu: true`。
 - **Draco 解码**：传入 `{ enabled: true }` 使用默认解码器，或传入 `{ enabled: true, decoderPath: "/draco/" }` 使用本地目录。仅指定目录不会启用解码。

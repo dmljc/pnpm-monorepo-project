@@ -68,8 +68,13 @@ export class RenderEngine {
     /** 帧计时器（每帧 update 一次，getDelta / getElapsed 可重复读取） */
     private timer: Timer = new Timer();
 
+    /** 外部渲染器销毁时的状态恢复函数 */
     private restoreRenderer?: () => void;
+
+    /** 渲染引擎配置 */
     private readonly config: RenderEngineConfig;
+
+    /** 当前渲染像素比 */
     private pixelRatio: number = RENDERER_DEFAULTS.PIXEL_RATIO;
 
     /**
@@ -83,7 +88,11 @@ export class RenderEngine {
             this.setPixelRatio(config.pixelRatio);
     }
 
-    /** 内置和外部渲染器共享挂载、阴影及像素比设置。 */
+    /**
+     * 创建或复用渲染器，统一挂载、阴影与像素比
+     *
+     * @returns WebGL 渲染器实例
+     */
     public createRenderer(): WebGLRenderer {
         if (this.renderer) return this.renderer;
         const { renderer: custom, container, antialias } = this.config;
@@ -135,12 +144,18 @@ export class RenderEngine {
      *
      * @param width - 宽度
      * @param height - 高度
+     * @returns void
      */
     public setSize(width: number, height: number): void {
         this.renderer?.setSize(width, height);
     }
 
-    /** 设置固定像素比，初始化前调用也会保留。 */
+    /**
+     * 设置固定像素比，初始化前调用也会保留
+     *
+     * @param ratio - 渲染像素比
+     * @returns void
+     */
     public setPixelRatio(ratio: number): void {
         validateLevel("pixelRatio", ratio);
         this.pixelRatio = ratio;
@@ -149,14 +164,25 @@ export class RenderEngine {
         }
     }
 
-    /** 相机停稳后是否需要补绘完整画质。 */
+    /** 相机停稳后是否需要补绘完整画质 */
     public get needsQualityRestore(): boolean {
         return !!(this.config.gtao || this.config.interactionCulling);
     }
+
+    /** 交互裁剪期间临时隐藏的网格 */
     private readonly hiddenMeshes: Mesh[] = [];
+
+    /** 复用包围球，避免每帧分配 */
     private readonly sphere = new Sphere();
 
-    /** 只临时隐藏投影直径不足两个渲染像素的静态叶网格，不影响阴影贴图生成。 */
+    /**
+     * 临时隐藏投影直径不足两个渲染像素的静态叶网格，不影响阴影贴图
+     *
+     * @param scene - 待绘制的场景
+     * @param camera - 用于计算投影尺寸的相机
+     * @param height - 渲染区域高度（像素）
+     * @returns void
+     */
     private hideTinyMeshes(
         scene: Scene,
         camera: PerspectiveCamera,
@@ -205,7 +231,10 @@ export class RenderEngine {
         });
     }
 
+    /** 环境光遮蔽渲染通道 */
     private gtao?: GTAOPass;
+
+    /** 合成环境光遮蔽效果的全屏四边形 */
     private blendQuad?: FullScreenQuad;
 
     /**
@@ -214,6 +243,7 @@ export class RenderEngine {
      * @param scene - 场景实例
      * @param camera - 相机实例
      * @param cameraMoving - 交互期间跳过法线预处理与 GTAO，保留已有渲染资源
+     * @returns void
      */
     public render(
         scene: Scene,
@@ -289,6 +319,7 @@ export class RenderEngine {
      * 启动渲染循环
      *
      * @param callback - 每帧渲染回调函数
+     * @returns void
      */
     public start(callback: () => void): void {
         if (this.isRunning || !this.renderer) return;
@@ -308,6 +339,8 @@ export class RenderEngine {
 
     /**
      * 停止渲染循环
+     *
+     * @returns void
      */
     public stop(): void {
         if (!this.isRunning) return;
@@ -339,6 +372,8 @@ export class RenderEngine {
 
     /**
      * 释放渲染引擎占用的资源
+     *
+     * @returns void
      */
     public dispose(): void {
         this.stop();
@@ -350,15 +385,19 @@ export class RenderEngine {
         this.blendQuad = undefined;
         this.gtao = undefined;
 
-        if (this.renderer) {
-            if (this.restoreRenderer) {
-                this.restoreRenderer();
-                this.restoreRenderer = undefined;
-            } else {
-                this.renderer.dispose();
-                this.renderer.domElement.remove();
+        const { renderer, restoreRenderer } = this;
+        this.renderer = undefined;
+        this.restoreRenderer = undefined;
+        if (!renderer) return;
+        if (restoreRenderer) {
+            try {
+                restoreRenderer();
+            } catch (error) {
+                console.warn("[Tthree] 恢复外部渲染器失败", error);
             }
-            this.renderer = undefined;
+        } else {
+            renderer.dispose();
+            renderer.domElement.remove();
         }
     }
 }
