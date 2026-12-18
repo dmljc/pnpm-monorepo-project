@@ -58,6 +58,9 @@ const result = await app.loadModel("/park.glb", {
 });
 if (!result) console.warn("模型加载失败，请检查模型地址");
 
+// 多页面共用画布时，进入厂房只需替换模型，无需重新初始化
+// await app.switchModel("/x02.glb");
+
 // 5. 添加自定义网格
 // const { Mesh, BoxGeometry, MeshNormalMaterial } = await import("three");
 // const mesh = new Mesh(new BoxGeometry(), new MeshNormalMaterial());
@@ -66,7 +69,7 @@ if (!result) console.warn("模型加载失败，请检查模型地址");
 // 6. 控制渲染和视角
 // app.stop();        // 暂停渲染
 // app.start();       // 恢复渲染
-// app.resetCamera(); // 回到首次取景时的视角
+// app.resetCamera(); // 回到当前模型的初始视角
 
 // 7. 移除指定模型或清空所有模型
 // if (result) app.removeModel(result);
@@ -119,6 +122,7 @@ if (!result) console.warn("模型加载失败，请检查模型地址");
 | start | 在 stop() 后恢复渲染循环 | - | this |
 | stop | 停止渲染循环，保留场景 | - | this |
 | loadModel | 加载单个模型，失败返回 null | url: string, options?: LoadModelOptions 或 boolean | `Promise<ModelLoadResult \| null>` |
+| switchModel | 清空已入景模型并加载新模型，连续切换时仅最新请求入景 | url: string, options?: SwitchModelOptions | `Promise<ModelLoadResult \| null>` |
 | loadModels | 批量加载模型，返回成功项 | urls: string[], options?: LoadModelsOptions 或 boolean | `Promise<ModelLoadResult[]>` |
 | removeModel | 移除模型实例，返回是否成功 | target: ModelLoadResult 或 Object3D | boolean |
 | clearModels | 清空已入景模型，返回移除数量 | - | number |
@@ -138,15 +142,22 @@ if (!result) console.warn("模型加载失败，请检查模型地址");
 
 ### 模型加载与释放
 
+`app.loadModel()` 追加模型；`app.switchModel()` 先移除已入景的模型，再加载目标模型，保留画布、渲染器和 `addMesh()` 添加的网格。切换失败时不会恢复旧模型。切换前尚未完成的模型请求即使稍后返回，也不会再入景。使用 `onProgress` 的 `complete` 阶段判断首帧是否已提交。
+
 每次批量加载最多并行处理两个模型，返回顺序与输入一致。`Tthree` 跳过失败项；独立 `ModelLoader` 在失败时拒绝整批请求。启用缓存时，同一加载器内相同 URL 的并发请求复用一次解析。
 
 每次获取模型都会返回独立的场景节点和骨骼。几何、材质和纹理由实例和缓存共享；如需单独修改材质，请先克隆它并自行管理副本。通过 `Tthree` 加载的模型可调用 `app.removeModel(result)` 或 `result.dispose()` 移除，最后一个同地址实例移除时会释放模板缓存。`app.clearModels()` 不会取消正在加载的请求。独立使用 `ModelLoader` 时，`clearCache(url)` 只释放缓存引用，实例仍需调用 `result.dispose()`。引擎或加载器销毁时统一清理剩余实例和缓存，未交付的结果不会再加入场景。
 
+### 排查模型切换时的内存占用
+
+配置 `performance: ["panel"]` 后，面板约每秒刷新一次。先直接进入小模型页面记录基线，再反复切换到大模型并返回，等任务数归零、首帧提交后比较同一页面的数值。
+
+- **几何 / 纹理 / 程序**：来自 Three.js 渲染器的资源计数，可能包含环境贴图、阴影和内部缓存，不一定归零。
+- **实例 / 缓存 / 任务**：SDK 持有的模型实例（含预加载）、缓存模板和未结束的加载任务。同地址共享加载只计一次。
+- **几何 CPU / GPU≈**：场景中仍被引用的几何缓冲，以及按属性全部上传估算的显存。开启 `releaseGeometryCpu` 后，已释放的 CPU 数组不再计入。
+- **材质纹理 GPU≈**：按场景材质直接引用的贴图尺寸、格式和 mip 层估算，不含解码副本、画布、阴影和后处理缓冲。无法估算的贴图会标为“部分”。
+- **JS 已用堆**：浏览器提供的近似值，不支持时显示“不支持”。这些值不能相加当作标签页总内存，也不能仅凭一次峰值判定泄漏。
+
 ## 下一步
 
 - 查看 [API 文档](/api/) 了解所有可用的 API
-- 了解各个模块的详细用法：
-    - [SceneManager](/api/#scenemanager) - 场景管理
-    - [CameraController](/api/#cameracontroller) - 相机控制
-    - [RenderEngine](/api/#renderengine) - 渲染引擎
-    - [Tthree](/api/#tthree) - 主应用类

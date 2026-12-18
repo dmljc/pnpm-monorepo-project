@@ -27,14 +27,18 @@ import { SCENE_DEFAULTS } from "../config/defaults";
  */
 export function enableObjectShadows(root: Object3D): void {
     root.traverse((child) => {
-        if (!(child instanceof Mesh)) return;
+        if (!(child instanceof Mesh)) {
+            return;
+        }
 
         const materials = Array.isArray(child.material)
             ? child.material
             : [child.material];
         let transparent = false;
         for (const material of materials) {
-            if (!(material instanceof Material)) continue;
+            if (!(material instanceof Material)) {
+                continue;
+            }
             if (material.transparent || material.opacity < 1) {
                 transparent = true;
             }
@@ -57,7 +61,9 @@ export function enableObjectShadows(root: Object3D): void {
  * @returns void
  */
 export function fitDirectionalShadow(light: DirectionalLight, box: Box3): void {
-    if (box.isEmpty()) return;
+    if (box.isEmpty()) {
+        return;
+    }
 
     const center = box.getCenter(new Vector3());
     const radius = Math.max(box.getBoundingSphere(new Sphere()).radius, 1);

@@ -36,8 +36,13 @@ export class LifecycleManager {
      * @returns void
      */
     beginInit(): void {
-        if (this.isDisposed) throw new Error("Tthree 已销毁，请创建新实例");
-        if (this.state !== "created") throw new Error("Tthree 正在初始化");
+        if (this.isDisposed) {
+            throw new Error("Tthree 已销毁，请创建新实例");
+        }
+        if (this.state !== "created") {
+            throw new Error("Tthree 正在初始化");
+        }
+
         this.state = "initializing";
     }
 
@@ -47,8 +52,10 @@ export class LifecycleManager {
      * @returns void
      */
     finishInit(): void {
-        if (this.disposeRequested)
+        if (this.disposeRequested) {
             throw new Error("Tthree 初始化期间已请求销毁");
+        }
+
         this.state = "initialized";
     }
 
@@ -69,7 +76,10 @@ export class LifecycleManager {
      * @returns void
      */
     addDisposer(disposer: () => void): void {
-        if (this.isDisposed) throw new Error("Tthree 已销毁，无法注册清理回调");
+        if (this.isDisposed) {
+            throw new Error("Tthree 已销毁，无法注册清理回调");
+        }
+
         this.disposers.push(disposer);
     }
 
@@ -79,12 +89,16 @@ export class LifecycleManager {
      * @returns 是否可以立即执行释放
      */
     beginDispose(): boolean {
-        if (this.isDisposed) return false;
+        if (this.isDisposed) {
+            return false;
+        }
+
         // DOM 挂载回调可能同步请求销毁，等初始化退出后再回滚。
         if (this.state === "initializing") {
             this.disposeRequested = true;
             return false;
         }
+
         this.state = "disposing";
         return true;
     }
@@ -133,21 +147,31 @@ export function watchVisibility(
     let pending: AbortController | undefined;
     const onChange = async (): Promise<void> => {
         pending?.abort();
-        if (doc.visibilityState !== "visible") return;
+        if (doc.visibilityState !== "visible") {
+            return;
+        }
 
         invalidate();
-        if (!onResume) return;
+        if (!onResume) {
+            return;
+        }
+
         const controller = new AbortController();
         pending = controller;
         const { signal } = controller;
         try {
             await onResume(signal);
-            if (!signal.aborted) invalidate();
+            if (!signal.aborted) {
+                invalidate();
+            }
         } catch (error) {
-            if (!signal.aborted)
+            if (!signal.aborted) {
                 console.error("页面恢复后同步业务状态失败", error);
+            }
         } finally {
-            if (pending === controller) pending = undefined;
+            if (pending === controller) {
+                pending = undefined;
+            }
         }
     };
 

@@ -8,6 +8,7 @@ import { LoadProgressTracker } from "../loaders/LoadProgressTracker";
 import type {
     LoadModelOptions,
     LoadModelsOptions,
+    SwitchModelOptions,
     TthreeConfig,
 } from "./interface";
 import type { ModelLoadResult } from "../loaders/ModelLoader";
@@ -48,13 +49,13 @@ import { validateOptions } from "../config/validators";
  */
 export class Tthree {
     /** 场景管理器实例 */
-    public sceneManager: SceneManager;
+    private readonly sceneManager: SceneManager;
 
     /** 相机控制器实例 */
-    public cameraController: CameraController;
+    private readonly cameraController: CameraController;
 
     /** 渲染引擎实例 */
-    public renderEngine: RenderEngine;
+    private readonly renderEngine: RenderEngine;
 
     /** 生命周期管理器实例 */
     private lifecycleManager: LifecycleManager;
@@ -147,7 +148,9 @@ export class Tthree {
      * @returns this，支持链式调用
      */
     public init(): this {
-        if (this.isInitialized) return this;
+        if (this.isInitialized) {
+            return this;
+        }
 
         this.lifecycleManager.beginInit();
         try {
@@ -170,19 +173,17 @@ export class Tthree {
     private initialize(): void {
         const config = this.initOptions; // 初始化配置
 
-        // 创建渲染器
-        const renderer = this.renderEngine.createRenderer(); // 创建渲染器
-        this.sceneManager.createScene(renderer.capabilities.maxTextureSize); // 创建场景
+        const renderer = this.renderEngine.createRenderer();
+        this.sceneManager.createScene(renderer.capabilities.maxTextureSize);
+        this.cameraController.createCamera();
 
-        // 先按当前容器应用尺寸与像素比，不依赖 ResizeObserver 首次回调时机。
-        {
-            const size = this.getContainerSize();
-            this.renderEngine.setSize(size.width, size.height);
-        }
+        // 使用挂载后的容器尺寸，不依赖 ResizeObserver 首次回调时机。
+        const { width, height } = this.getContainerSize();
+        this.cameraController.updateSize(width, height);
+        this.renderEngine.setSize(width, height);
 
-        // 初始化控制器
-        if (this.cameraController.getEnableControls() && this.renderer) {
-            this.cameraController.createControls(this.renderer.domElement);
+        if (this.cameraController.getEnableControls()) {
+            this.cameraController.createControls(renderer.domElement);
         }
 
         // 初始化相机辅助器
@@ -207,7 +208,11 @@ export class Tthree {
         );
 
         // 挂载性能监测管理器
-        this.monitors.mount(config.performance, this.animationManager);
+        this.monitors.mount(
+            config.performance,
+            this.animationManager,
+            () => this.assetLoadManager?.resourceCounts,
+        );
         // 加载环境贴图
         void loadEnvironment(
             this.sceneManager, // 场景管理器
@@ -246,7 +251,9 @@ export class Tthree {
      * @returns 动画管理器实例
      */
     private requireInitialized(): AnimationManager {
-        if (this.isDisposed) throw new Error("Tthree 已销毁，请创建新实例");
+        if (this.isDisposed) {
+            throw new Error("Tthree 已销毁，请创建新实例");
+        }
         if (!this.isInitialized || !this.animationManager) {
             throw new Error("Tthree 未初始化，请先调用 app.init()");
         }
@@ -311,7 +318,10 @@ export class Tthree {
      * @returns 是否移除成功
      */
     public removeMesh(mesh: Mesh): boolean {
-        if (!this.scene || mesh.parent !== this.scene) return false;
+        if (!this.scene || mesh.parent !== this.scene) {
+            return false;
+        }
+
         this.sceneManager.removeMesh(mesh);
         this.invalidate();
         return true;
@@ -326,6 +336,7 @@ export class Tthree {
         if (this.resizeManager) {
             return this.resizeManager.getContainerSize();
         }
+
         // 初始化前尚无 ResizeManager，直接读 DOM
         const rect = this.container.getBoundingClientRect();
         return {
@@ -381,38 +392,67 @@ export class Tthree {
                 : options;
         const { autoAddToScene = true } = config;
         const manager = this.getAssetLoadManager();
+        const version = manager.version;
         const tracker =
             config.onProgress || config.onError
                 ? new LoadProgressTracker(
                       url,
                       config,
-                      () =>
-                          !this.isDisposed && manager === this.assetLoadManager,
+                      () => !this.isDisposed && version === manager.version,
                   )
                 : undefined;
         tracker?.enter("loading");
+        if (version !== manager.version) {
+            return null;
+        }
+
         const result = await manager.loadModel(url, autoAddToScene, tracker);
         if (
             !result ||
-            manager !== this.assetLoadManager ||
+            version !== manager.version ||
             !manager.hasModel(result.model)
-        )
+        ) {
             return null;
+        }
         if (!autoAddToScene) {
             tracker?.enter("complete");
             return result;
         }
+
         this.monitors.panel?.trackModel(result);
         this.sceneManager.noteShadowContent(result.model);
         this.fitLoadedModels(manager, [result], config);
         this.invalidate();
         if (config.onProgress && tracker) {
             this.afterNextRender(() => {
-                if (manager.hasModel(result.model)) tracker.enter("complete");
+                if (manager.hasModel(result.model)) {
+                    tracker.enter("complete");
+                }
             });
             tracker.enter("rendering");
         }
         return result;
+    }
+
+    /**
+     * 替换已入景的模型，保留渲染器和业务网格。连续切换时仅最新请求入景。
+     *
+     * @param url - 目标模型文件 URL
+     * @param options - 取景和加载回调配置，首帧提交后报告 100%
+     * @returns 已入景的模型，加载失败或被后续切换取代时返回 null
+     */
+    public async switchModel(
+        url: string,
+        options: SwitchModelOptions = {},
+    ): Promise<ModelLoadResult | null> {
+        this.requireInitialized();
+        const manager = this.getAssetLoadManager();
+        const version = manager.beginSwitch(url);
+        // 移除场景节点时，业务事件也可能触发新的切换。
+        if (version !== manager.version || this.isDisposed) {
+            return null;
+        }
+        return this.loadModel(url, { ...options, autoAddToScene: true });
     }
 
     /**
@@ -450,10 +490,13 @@ export class Tthree {
         const { autoAddToScene = true } = config;
         const loaded = await manager.loadModels(urls, autoAddToScene);
         const results = loaded.filter(({ model }) => manager.hasModel(model));
-        if (manager !== this.assetLoadManager) return [];
+        if (manager !== this.assetLoadManager) {
+            return [];
+        }
         if (autoAddToScene && results.length) {
-            for (const result of results)
+            for (const result of results) {
                 this.monitors.panel?.trackModel(result);
+            }
             this.sceneManager.noteShadowContent(
                 ...results.map((result) => result.model),
             );
@@ -476,17 +519,25 @@ export class Tthree {
         results: ModelLoadResult[],
         { fitCamera, padding = CAMERA_DEFAULTS.FIT_PADDING }: LoadModelsOptions,
     ): void {
-        if (fitCamera === false) return;
+        if (fitCamera === false) {
+            return;
+        }
+
         // 以实际入景顺序为准，避免并发请求重复调整视角。
         const first = manager.firstSceneModel();
         const initial =
             !this.initOptions.camera && first && results.includes(first);
-        if (!fitCamera && !initial) return;
+        if (!fitCamera && !initial) {
+            return;
+        }
+
         this.cameraController.fitToObject(
             results.map(({ model }) => model),
             padding,
         );
-        if (initial) this.cameraController.saveInitialView();
+        if (initial) {
+            this.cameraController.saveInitialView();
+        }
     }
 
     /**
@@ -657,7 +708,9 @@ export class Tthree {
      * @returns void
      */
     public dispose(): void {
-        if (!this.lifecycleManager.beginDispose()) return;
+        if (!this.lifecycleManager.beginDispose()) {
+            return;
+        }
 
         try {
             // 先停止渲染，再执行业务侧清理，最后释放 SDK 管理的资源

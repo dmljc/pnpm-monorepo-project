@@ -9,6 +9,7 @@ export type {
     ModelOptions,
     LoadModelOptions,
     LoadModelsOptions,
+    SwitchModelOptions,
     LoadStage,
     LoadProgress,
 } from "./core/interface";
@@ -18,9 +19,3 @@ export {
     SHADOW_MAP_SIZE_LEVELS,
     PIXEL_RATIO_LEVELS,
 } from "./config/constants";
-export type { SceneManager, SceneManagerConfig } from "./core/SceneManager";
-export type {
-    CameraController,
-    CameraControllerConfig,
-} from "./core/CameraController";
-export type { RenderEngine, RenderEngineConfig } from "./core/RenderEngine";

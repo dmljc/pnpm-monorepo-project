@@ -20,12 +20,18 @@ export async function loadEnvironment(
     invalidate: () => void,
 ): Promise<void> {
     const scene = manager.scene;
-    if (!scene || environment?.enabled === false) return;
+    if (!scene || environment?.enabled === false) {
+        return;
+    }
+
     const defaults = SCENE_DEFAULTS.ENVIRONMENT;
     const url = environment?.url ?? defaults.url;
     try {
         const { HDRLoader } = await import("three/addons/loaders/HDRLoader.js");
-        if (scene !== manager.scene) return;
+        if (scene !== manager.scene) {
+            return;
+        }
+
         const texture = await new HDRLoader().loadAsync(url);
         if (scene !== manager.scene) {
             texture.dispose();
@@ -38,7 +44,9 @@ export async function loadEnvironment(
         if (url === defaults.url && scene.environmentIntensity > 0) {
             manager.applySkyLighting();
         }
-        if (environment?.background) scene.background = texture;
+        if (environment?.background) {
+            scene.background = texture;
+        }
         lifecycle.addDisposer(() => texture.dispose());
         invalidate();
     } catch (error) {

@@ -63,8 +63,12 @@ export function measureFrustum(
     };
 
     scene.traverseVisible((object) => {
-        if (!(object instanceof Mesh) || !object.geometry) return;
-        if (!object.layers.test(camera.layers)) return;
+        if (!(object instanceof Mesh) || !object.geometry) {
+            return;
+        }
+        if (!object.layers.test(camera.layers)) {
+            return;
+        }
         stats.totalMeshes++;
         const inFrustum =
             !object.frustumCulled || frustum.intersectsObject(object);
@@ -90,7 +94,9 @@ export function measureFrustum(
 export function estimateTriangles(mesh: Mesh): number {
     const geometry = mesh.geometry;
     const position = geometry.getAttribute("position");
-    if (!position) return 0;
+    if (!position) {
+        return 0;
+    }
 
     const available = geometry.index?.count ?? position.count;
     const start = Math.max(0, geometry.drawRange.start);

@@ -64,9 +64,14 @@ export class LoadProgressTracker {
      * @returns void
      */
     readonly fail = (error: Error): void => {
-        if (this.finished || !this.isActive()) return;
+        if (this.finished || !this.isActive()) {
+            return;
+        }
+
         this.emit("error", Math.max(0, this.last), undefined, error);
-        if (this.isActive()) this.options.onError?.(error);
+        if (this.isActive()) {
+            this.options.onError?.(error);
+        }
     };
 
     /**
@@ -88,8 +93,10 @@ export class LoadProgressTracker {
             this.finished ||
             !this.isActive() ||
             (!error && progress <= this.last)
-        )
+        ) {
             return;
+        }
+
         this.last = progress;
         this.finished = stage === "complete" || stage === "error";
         this.options.onProgress?.({

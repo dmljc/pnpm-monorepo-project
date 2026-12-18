@@ -21,7 +21,9 @@ export class InteractionBudget {
      */
     private record(samples: number[], ms: number): void {
         samples.push(ms);
-        if (samples.length > INTERACTION_DEFAULTS.SAMPLE_SIZE) samples.shift();
+        if (samples.length > INTERACTION_DEFAULTS.SAMPLE_SIZE) {
+            samples.shift();
+        }
     }
 
     /**
@@ -73,8 +75,10 @@ export class InteractionBudget {
             !this.timer ||
             this.query ||
             gl.getQuery(this.timer.TIME_ELAPSED_EXT, gl.CURRENT_QUERY)
-        )
+        ) {
             return;
+        }
+
         this.query = gl.createQuery() ?? undefined;
         if (this.query) {
             gl.beginQuery(this.timer.TIME_ELAPSED_EXT, this.query);
@@ -102,18 +106,22 @@ export class InteractionBudget {
      */
     public pollGPU(): void {
         const { gl, timer, query } = this;
-        if (!gl || !timer || !query) return;
+        if (!gl || !timer || !query) {
+            return;
+        }
         if (gl.isContextLost() || !gl.isQuery(query)) {
             this.query = undefined;
             this.gl = undefined;
             return;
         }
+
         const disjoint = gl.getParameter(timer.GPU_DISJOINT_EXT);
         if (
             !disjoint &&
             !gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)
-        )
+        ) {
             return;
+        }
         if (!disjoint) {
             const ms = gl.getQueryParameter(query, gl.QUERY_RESULT) / 1e6;
             if (Number.isFinite(ms) && ms > 0) {
@@ -130,7 +138,9 @@ export class InteractionBudget {
      * @returns void
      */
     public dispose(): void {
-        if (this.query) this.gl?.deleteQuery(this.query);
+        if (this.query) {
+            this.gl?.deleteQuery(this.query);
+        }
         this.query = undefined;
         this.gl = undefined;
     }

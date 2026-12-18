@@ -77,7 +77,10 @@ export class CameraController {
      * @returns void
      */
     public saveInitialView(): void {
-        if (!this.camera) return;
+        if (!this.camera) {
+            return;
+        }
+
         const { position, quaternion, up, near, far, fov, zoom } = this.camera;
         this.initialView = {
             position: position.clone(),
@@ -98,7 +101,9 @@ export class CameraController {
      */
     public resetView(): void {
         const { camera, controls, initialView: view } = this;
-        if (!camera || !view) return;
+        if (!camera || !view) {
+            return;
+        }
         if (controls && view.target) {
             // 清空上一次拖动残留的阻尼，避免重置后继续漂移。
             const damping = controls.enableDamping;
@@ -128,14 +133,18 @@ export class CameraController {
      */
     public fitToObject(object: Object3D | Object3D[], padding: number): void {
         const camera = this.camera;
-        if (!camera) return;
+        if (!camera) {
+            return;
+        }
 
         const bounds = new Box3();
         for (const item of Array.isArray(object) ? object : [object]) {
             item.updateWorldMatrix(true, false);
             bounds.expandByObject(item);
         }
-        if (bounds.isEmpty()) return;
+        if (bounds.isEmpty()) {
+            return;
+        }
 
         const center = bounds.getCenter(new Vector3());
         // 将包围盒八个角转到相机坐标系，保留当前观察方向。
@@ -265,7 +274,9 @@ export class CameraController {
      * @returns void
      */
     public updateSize(width: number, height: number): void {
-        if (!this.camera) return;
+        if (!this.camera) {
+            return;
+        }
 
         this.containerSize = { width, height };
         const aspect = height === 0 ? 1 : width / height;
@@ -282,7 +293,10 @@ export class CameraController {
      * @returns void
      */
     public mountCameraHelper(scene: Scene): void {
-        if (!this.showCameraHelper || !this.camera || this.cameraHelper) return;
+        if (!this.showCameraHelper || !this.camera || this.cameraHelper) {
+            return;
+        }
+
         this.cameraHelper = new CameraHelper(this.camera);
         scene.add(this.cameraHelper);
     }

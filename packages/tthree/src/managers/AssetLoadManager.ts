@@ -15,8 +15,38 @@ export type AssetLoadConfig = import("../core/interface").ModelOptions;
  * 在第一次加载模型时再引入 ModelLoader，避免内核静态依赖 GLTF / Draco。
  */
 export class AssetLoadManager {
+    /** 每次切换模型时递增，使上一页未完成的加载失效 */
+    private modelVersion = 0;
+
+    /** 当前页面的加载版本 */
+    get version(): number {
+        return this.modelVersion;
+    }
+
+    /**
+     * 先使旧回调失效，再停止无用下载并释放已入景实例
+     *
+     * @param url - 新页面的模型地址
+     * @returns 本次切换的版本号
+     */
+    beginSwitch(url: string): number {
+        const version = ++this.modelVersion;
+        this.modelLoader?.cancelPendingExcept(url);
+        this.clearModels();
+        return version;
+    }
+
     /** 已加载模型，按场景节点索引 */
     private readonly models = new Map<Object3D, ModelLoadResult>();
+
+    /** SDK 持有的实例、缓存模板和在途任务数，包含未入景的预加载实例 */
+    get resourceCounts() {
+        return {
+            instances: this.models.size,
+            cached: this.modelLoader?.getCacheSize() ?? 0,
+            loading: this.modelLoader?.activeTaskCount ?? 0,
+        };
+    }
 
     /** 同一 URL 的存活实例数量 */
     private readonly counts = new Map<string, number>();
@@ -74,7 +104,10 @@ export class AssetLoadManager {
      */
     private async createModelLoader(): Promise<ModelLoader> {
         const { ModelLoader } = await import("../loaders/ModelLoader");
-        if (this.disposed) throw new Error("资源加载管理器已销毁");
+        if (this.disposed) {
+            throw new Error("资源加载管理器已销毁");
+        }
+
         const loader = new ModelLoader({
             draco: this.config.draco,
             releaseGeometryCpu: this.config.releaseGeometryCpu,
@@ -103,10 +136,17 @@ export class AssetLoadManager {
         autoAddToScene: boolean = true,
         tracker?: LoadProgressTracker,
     ): Promise<ModelLoadResult | null> {
+        const version = this.version;
         try {
-            if (this.disposed) return null;
+            if (this.disposed) {
+                return null;
+            }
+
             const loader = await this.getModelLoader();
-            if (this.disposed) return null;
+            if (this.disposed || version !== this.version) {
+                return null;
+            }
+
             const result = await loader.loadModel(url, true, tracker?.report);
             tracker?.enter("preparing");
             if (this.disposed) {
@@ -115,6 +155,12 @@ export class AssetLoadManager {
             }
             enableObjectShadows(result.model);
             this.track(result);
+
+            // 先登记引用再移除过期结果，避免误释放同地址加载共享的模板。
+            if (version !== this.version) {
+                result.dispose();
+                return null;
+            }
 
             if (autoAddToScene) {
                 const scene = this.getScene();
@@ -125,14 +171,19 @@ export class AssetLoadManager {
 
             return result;
         } catch (error) {
-            if (this.disposed) return null;
+            if (this.disposed || version !== this.version) {
+                return null;
+            }
+
             const err =
                 error instanceof Error
                     ? error
                     : new Error(`Failed to load model: ${url}`);
 
             tracker?.fail(err);
-            if (this.disposed) return null;
+            if (this.disposed || version !== this.version) {
+                return null;
+            }
             if (this.config.onLoadError) {
                 this.config.onLoadError(url, err);
             } else {
@@ -154,10 +205,11 @@ export class AssetLoadManager {
         urls: string[],
         autoAddToScene: boolean = true,
     ): Promise<ModelLoadResult[]> {
+        const version = this.version;
         return loadBatch(
             urls,
             (url) => this.loadModel(url, autoAddToScene),
-            () => this.disposed,
+            () => this.disposed || version !== this.version,
         );
     }
 
@@ -172,15 +224,21 @@ export class AssetLoadManager {
         this.models.set(model, result);
         this.counts.set(url, (this.counts.get(url) ?? 0) + 1);
         result.dispose = () => {
-            if (!this.models.delete(model)) return;
+            if (!this.models.delete(model)) {
+                return;
+            }
+
             const count = (this.counts.get(url) ?? 1) - 1;
-            if (count) this.counts.set(url, count);
-            else {
+            if (count) {
+                this.counts.set(url, count);
+            } else {
                 this.counts.delete(url);
                 this.modelLoader?.clearCache(url);
             }
             dispose();
-            if (!this.clearing && !this.disposed) this.onRemove?.();
+            if (!this.clearing && !this.disposed) {
+                this.onRemove?.();
+            }
         };
     }
 
@@ -191,11 +249,16 @@ export class AssetLoadManager {
      */
     public firstSceneModel(): ModelLoadResult | undefined {
         const scene = this.getScene();
-        if (!scene) return;
+        if (!scene) {
+            return;
+        }
+
         for (const result of this.models.values()) {
             let node: Object3D | null = result.model;
             while (node) {
-                if (node === scene) return result;
+                if (node === scene) {
+                    return result;
+                }
                 node = node.parent;
             }
         }
@@ -221,7 +284,9 @@ export class AssetLoadManager {
         const result = this.models.get(
             "model" in target ? target.model : target,
         );
-        if (!result) return false;
+        if (!result) {
+            return false;
+        }
         result.dispose();
         return true;
     }
@@ -233,18 +298,27 @@ export class AssetLoadManager {
      */
     public clearModels(): number {
         const scene = this.getScene();
-        if (!scene || this.clearing) return 0;
+        if (!scene || this.clearing) {
+            return 0;
+        }
+
         const targets: ModelLoadResult[] = [];
         scene.traverse((node) => {
             const result = this.models.get(node);
-            if (result) targets.push(result);
+            if (result) {
+                targets.push(result);
+            }
         });
         this.clearing = true;
         try {
-            for (const result of targets) result.dispose();
+            for (const result of targets) {
+                result.dispose();
+            }
         } finally {
             this.clearing = false;
-            if (targets.length && !this.disposed) this.onRemove?.();
+            if (targets.length && !this.disposed) {
+                this.onRemove?.();
+            }
         }
         return targets.length;
     }

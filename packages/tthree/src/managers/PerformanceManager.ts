@@ -1,6 +1,6 @@
 import type Stats from "three/addons/libs/stats.module.js";
 import type { PerformanceType } from "../core/interface";
-import { PerformancePanel } from "../core/PerformancePanel";
+import { PerformancePanel, type ModelCounts } from "../core/PerformancePanel";
 import type { AnimationManager } from "./AnimationManager";
 
 /**
@@ -23,17 +23,22 @@ export class PerformanceManager {
      *
      * @param options - 监测类型，可组合 `stats`、`panel`
      * @param animation - 当前动画管理器
+     * @param getCounts - 按需读取模型资源数量，不触发加载器初始化
      * @returns void
      */
     mount(
         options: readonly PerformanceType[] = [],
         animation: AnimationManager,
+        getCounts: () => ModelCounts | undefined,
     ): void {
         this.animation = animation;
         if (options.includes("stats")) {
             void import("three/addons/libs/stats.module.js").then(
                 ({ default: Stats }) => {
-                    if (animation !== this.animation) return;
+                    if (animation !== this.animation) {
+                        return;
+                    }
+
                     this.stats = new Stats();
                     document.body.appendChild(this.stats.dom);
                     animation.setStats(this.stats);
@@ -41,7 +46,7 @@ export class PerformanceManager {
             );
         }
         if (options.includes("panel")) {
-            this.panel = new PerformancePanel();
+            this.panel = new PerformancePanel(getCounts);
             this.panel.mount();
             animation.setPerformancePanel(this.panel);
         }

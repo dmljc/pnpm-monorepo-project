@@ -84,8 +84,9 @@ export class RenderEngine {
      */
     constructor(config: RenderEngineConfig) {
         this.config = config;
-        if (config.pixelRatio !== undefined)
+        if (config.pixelRatio !== undefined) {
             this.setPixelRatio(config.pixelRatio);
+        }
     }
 
     /**
@@ -94,7 +95,10 @@ export class RenderEngine {
      * @returns WebGL 渲染器实例
      */
     public createRenderer(): WebGLRenderer {
-        if (this.renderer) return this.renderer;
+        if (this.renderer) {
+            return this.renderer;
+        }
+
         const { renderer: custom, container, antialias } = this.config;
         const renderer =
             custom ??
@@ -118,24 +122,32 @@ export class RenderEngine {
                 renderer.setPixelRatio(ratio);
                 renderer.setSize(size.x, size.y, false);
                 Object.assign(canvas.style, { width, height, touchAction });
-                if (canvas.parentNode !== container || parentNode === container)
+                if (
+                    canvas.parentNode !== container ||
+                    parentNode === container
+                ) {
                     return;
-                if (parentNode)
+                }
+                if (parentNode) {
                     parentNode.insertBefore(
                         canvas,
                         nextSibling?.parentNode === parentNode
                             ? nextSibling
                             : null,
                     );
-                else canvas.remove();
+                } else {
+                    canvas.remove();
+                }
             };
         }
         renderer.shadowMap.enabled = true;
         this.renderer = renderer;
-        if (renderer.getPixelRatio() !== this.pixelRatio)
+        if (renderer.getPixelRatio() !== this.pixelRatio) {
             renderer.setPixelRatio(this.pixelRatio);
-        if (renderer.domElement.parentNode !== container)
+        }
+        if (renderer.domElement.parentNode !== container) {
             container.appendChild(renderer.domElement);
+        }
         return renderer;
     }
 
@@ -195,8 +207,9 @@ export class RenderEngine {
                     child.castShadow &&
                     (child.shadow.autoUpdate || child.shadow.needsUpdate),
             )
-        )
+        ) {
             return;
+        }
         camera.updateWorldMatrix(true, false);
         const focal = height * camera.projectionMatrix.elements[5];
         scene.traverseVisible((mesh) => {
@@ -208,10 +221,15 @@ export class RenderEngine {
                 mesh.morphTargetInfluences ||
                 "isInstancedMesh" in mesh ||
                 "isBatchedMesh" in mesh
-            )
+            ) {
                 return;
+            }
+
             const bounds = mesh.geometry.boundingSphere;
-            if (!bounds || bounds.isEmpty()) return;
+            if (!bounds || bounds.isEmpty()) {
+                return;
+            }
+
             const sphere = this.sphere
                 .copy(bounds)
                 .applyMatrix4(mesh.matrixWorld);
@@ -219,7 +237,10 @@ export class RenderEngine {
                 camera.matrixWorldInverse,
             );
             const depth = -center.z - sphere.radius;
-            if (depth <= camera.near) return;
+            if (depth <= camera.near) {
+                return;
+            }
+
             // 视野边缘的透视投影会放大包围球，保守估计避免误剔除。
             if (
                 sphere.radius * focal * center.length() <
@@ -251,14 +272,18 @@ export class RenderEngine {
         cameraMoving = false,
     ): void {
         const renderer = this.renderer;
-        if (!renderer) return;
+        if (!renderer) {
+            return;
+        }
         try {
             if (cameraMoving && this.config.interactionCulling) {
                 this.hideTinyMeshes(scene, camera, renderer.domElement.height);
             }
             renderer.render(scene, camera);
         } finally {
-            for (const mesh of this.hiddenMeshes) mesh.visible = true;
+            for (const mesh of this.hiddenMeshes) {
+                mesh.visible = true;
+            }
             this.hiddenMeshes.length = 0;
         }
         if (
@@ -266,11 +291,14 @@ export class RenderEngine {
             !this.config.gtao ||
             renderer.info.render.triangles === 0 ||
             !renderer.extensions.has("EXT_color_buffer_float")
-        )
+        ) {
             return;
+        }
 
         const { width, height } = renderer.domElement;
-        if (!width || !height) return;
+        if (!width || !height) {
+            return;
+        }
         if (!this.gtao) {
             const pass = new GTAOPass(scene, camera, width, height);
             // 仅法线预处理使用普通透视深度，供 GTAO 和降噪反投影。
@@ -292,8 +320,9 @@ export class RenderEngine {
         const pass = this.gtao;
         pass.scene = scene;
         pass.camera = camera;
-        if (pass.width !== width || pass.height !== height)
+        if (pass.width !== width || pass.height !== height) {
             pass.setSize(width, height);
+        }
 
         const { autoClear } = renderer;
         const { autoReset } = renderer.info;
@@ -322,7 +351,9 @@ export class RenderEngine {
      * @returns void
      */
     public start(callback: () => void): void {
-        if (this.isRunning || !this.renderer) return;
+        if (this.isRunning || !this.renderer) {
+            return;
+        }
 
         this.isRunning = true;
         // 每次启动换一个新实例，累计时间从 0 开始
@@ -343,7 +374,9 @@ export class RenderEngine {
      * @returns void
      */
     public stop(): void {
-        if (!this.isRunning) return;
+        if (!this.isRunning) {
+            return;
+        }
 
         this.isRunning = false;
         this.renderer?.setAnimationLoop(null);
@@ -388,7 +421,9 @@ export class RenderEngine {
         const { renderer, restoreRenderer } = this;
         this.renderer = undefined;
         this.restoreRenderer = undefined;
-        if (!renderer) return;
+        if (!renderer) {
+            return;
+        }
         if (restoreRenderer) {
             try {
                 restoreRenderer();
@@ -397,6 +432,8 @@ export class RenderEngine {
             }
         } else {
             renderer.dispose();
+            // 仅主动释放 SDK 创建的上下文，外部渲染器仍由调用方管理。
+            renderer.forceContextLoss();
             renderer.domElement.remove();
         }
     }

@@ -55,6 +55,9 @@ export interface LoadModelOptions {
     onError?: (error: Error) => void;
 }
 
+/** 切换模型时始终自动入景，复用单模型的取景与进度配置。 */
+export type SwitchModelOptions = Omit<LoadModelOptions, "autoAddToScene">;
+
 /** 批量加载时对整批成功入景的模型统一取景。 */
 export type LoadModelsOptions = Pick<
     LoadModelOptions,

@@ -83,7 +83,9 @@ export class AnimationManager {
      */
     private readonly onEnd = (): void => {
         this.interacting = false;
-        if (this.restoreQualityAt) this.deferQuality();
+        if (this.restoreQualityAt) {
+            this.deferQuality();
+        }
     };
 
     /**
@@ -251,7 +253,9 @@ export class AnimationManager {
      */
     private renderFrame(): void {
         // 页面隐藏时跳过，节省 GPU
-        if (this.renderEngine.renderer?.domElement.ownerDocument.hidden) return;
+        if (this.renderEngine.renderer?.domElement.ownerDocument.hidden) {
+            return;
+        }
 
         const scene = this.getScene();
         const camera = this.getCamera();
@@ -272,7 +276,9 @@ export class AnimationManager {
         let animating = false;
         for (const updater of this.frameUpdaters) {
             const changed = updater(this.deltaTime, this.elapsedTime);
-            if (!this.active) return;
+            if (!this.active) {
+                return;
+            }
             if (changed !== false) {
                 animating = true;
                 this.invalidate();
@@ -288,7 +294,9 @@ export class AnimationManager {
             this.invalidate();
         }
 
-        if (this.performancePanel) this.budget.pollGPU();
+        if (this.performancePanel) {
+            this.budget.pollGPU();
+        }
         const rendered = this.dirty;
         if (rendered) {
             this.dirty = false;
@@ -296,11 +304,15 @@ export class AnimationManager {
             const moving = this.restoreQualityAt !== 0;
             const sample = this.cameraChanged && !!this.performancePanel;
             this.cameraChanged = false;
-            if (renderer && sample) this.budget.beginFrame(renderer);
+            if (renderer && sample) {
+                this.budget.beginFrame(renderer);
+            }
             try {
                 this.renderEngine.render(scene, camera, moving);
             } finally {
-                if (renderer && sample) this.budget.endFrame();
+                if (renderer && sample) {
+                    this.budget.endFrame();
+                }
                 this.performancePanel?.endFrame();
             }
             this.stats?.update();
@@ -311,7 +323,9 @@ export class AnimationManager {
             ) {
                 // 回调里新注册的任务留到下一次绘制。
                 for (const callback of this.afterRender.splice(0)) {
-                    if (!this.getScene()) break;
+                    if (!this.getScene()) {
+                        break;
+                    }
                     try {
                         callback();
                     } catch (error) {
@@ -379,7 +393,10 @@ export class AnimationManager {
      * @returns void
      */
     public stop(): void {
-        if (!this.active) return;
+        if (!this.active) {
+            return;
+        }
+
         this.active = false;
         this.interacting = false;
         this.cameraChanged = false;
@@ -416,6 +433,8 @@ export class AnimationManager {
         this.clearFrameUpdaters();
         this.performancePanel = undefined;
         this.stats = undefined;
-        if (this.active) this.stop();
+        if (this.active) {
+            this.stop();
+        }
     }
 }

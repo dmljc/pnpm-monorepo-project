@@ -70,4 +70,11 @@ export default tseslint.config(
             ],
         },
     },
+    {
+        basePath: `${import.meta.dirname}/packages/tthree/src`,
+        files: ["**/*.{ts,tsx}"],
+        rules: {
+            curly: ["error", "all"],
+        },
+    },
 );

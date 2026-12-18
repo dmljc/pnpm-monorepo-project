@@ -55,12 +55,15 @@ const SLICE_BYTES = 16 * 1024 * 1024;
  *
  * @param root - 待合并的模型根节点
  * @param onProgress - 已处理候选网格的百分比
+ * @param signal - 切换模型或销毁加载器时停止合并
  * @returns 合并后的根节点。没有可合并网格时返回原来的根
  */
 export async function mergeMeshesByMaterial(
     root: Object3D,
     onProgress?: (progress: number) => void,
+    signal?: AbortSignal,
 ): Promise<Object3D> {
+    signal?.throwIfAborted();
     root.updateMatrixWorld(true);
 
     if (containsSkinnedMesh(root)) {
@@ -71,7 +74,9 @@ export async function mergeMeshesByMaterial(
     const kept: KeptObject[] = [];
 
     root.traverse((object) => {
-        if (object === root) return;
+        if (object === root) {
+            return;
+        }
 
         if (isMergeableMesh(object)) {
             mergeable.push({
@@ -133,7 +138,9 @@ export async function mergeMeshesByMaterial(
     const geometryUsers = new Map<BufferGeometry, number>();
     root.traverse((object) => {
         const mesh = object as Mesh;
-        if (!mesh.isMesh || !mesh.geometry) return;
+        if (!mesh.isMesh || !mesh.geometry) {
+            return;
+        }
         geometryUsers.set(
             mesh.geometry,
             (geometryUsers.get(mesh.geometry) ?? 0) + 1,
@@ -183,7 +190,9 @@ export async function mergeMeshesByMaterial(
                 const sourceGeometry = source.geometry;
                 const remaining = (geometryUsers.get(sourceGeometry) ?? 1) - 1;
                 geometryUsers.set(sourceGeometry, remaining);
-                if (remaining === 0) releaseGeometry(sourceGeometry);
+                if (remaining === 0) {
+                    releaseGeometry(sourceGeometry);
+                }
             }
 
             sliceBytes += geometry.index?.array.byteLength ?? 0;
@@ -197,6 +206,11 @@ export async function mergeMeshesByMaterial(
             ) {
                 onProgress?.(Math.floor((100 * processed) / mergeable.length));
                 await yieldToBrowser();
+                if (signal?.aborted) {
+                    // 已合并的网格不再属于原树，交还给加载器统一去重释放。
+                    root.add(mergedRoot);
+                    signal.throwIfAborted();
+                }
                 sliceStart = performance.now();
                 sliceBytes = 0;
             }
@@ -540,7 +554,9 @@ function chunkMembers(members: MergeMember[]): MergeMember[][] {
     if (triangles >= 45000 && members.length >= 4) {
         const bounds = new Box3();
         const boxes = members.map(({ mesh, matrixWorld }) => {
-            if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+            if (!mesh.geometry.boundingBox) {
+                mesh.geometry.computeBoundingBox();
+            }
             const box = mesh.geometry
                 .boundingBox!.clone()
                 .applyMatrix4(matrixWorld);
@@ -560,10 +576,15 @@ function chunkMembers(members: MergeMember[]): MergeMember[][] {
                 box.max.x - box.min.x > cell || box.max.z - box.min.z > cell;
             const key = x + z * divisions + (wide ? divisions * divisions : 0);
             const group = cells.get(key);
-            if (group) group.push(members[index]);
-            else cells.set(key, [members[index]]);
+            if (group) {
+                group.push(members[index]);
+            } else {
+                cells.set(key, [members[index]]);
+            }
         });
-    } else cells.set(0, members);
+    } else {
+        cells.set(0, members);
+    }
 
     const chunks: MergeMember[][] = [];
     for (const group of cells.values()) {
@@ -579,7 +600,9 @@ function chunkMembers(members: MergeMember[]): MergeMember[][] {
             chunk.push(member);
             vertices += count;
         }
-        if (chunk.length) chunks.push(chunk);
+        if (chunk.length) {
+            chunks.push(chunk);
+        }
     }
     return chunks;
 }
@@ -735,7 +758,9 @@ function copyAttribute(
 function countMeshes(items: KeptObject[]): number {
     let count = 0;
     for (const item of items) {
-        if (flagsOf(item.object).isMesh) count += 1;
+        if (flagsOf(item.object).isMesh) {
+            count += 1;
+        }
     }
     return count;
 }
@@ -749,7 +774,9 @@ function countMeshes(items: KeptObject[]): number {
 function countMeshesIn(root: Object3D): number {
     let count = 0;
     root.traverse((object) => {
-        if (flagsOf(object).isMesh) count += 1;
+        if (flagsOf(object).isMesh) {
+            count += 1;
+        }
     });
     return count;
 }

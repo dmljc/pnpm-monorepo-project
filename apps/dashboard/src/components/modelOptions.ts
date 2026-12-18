@@ -1,33 +1,8 @@
-// 大模型开发时默认读取 public，生产环境使用 GitHub Release。
-const releaseBase =
-    import.meta.env.VITE_MODEL_RELEASE_BASE ??
-    "https://github.com/dmljc/pnpm-monorepo-project/releases/download/models-v1";
+// public 下的模型使用站点根路径，glTF 入口与其贴图、二进制文件保持相对位置。
+export const overviewUrl = "/overview.glb";
 
-function largeModelUrl(fileName: string) {
-    if (!import.meta.env.DEV)
-        return `${releaseBase.replace(/\/$/, "")}/${fileName}`;
-    return import.meta.env.VITE_USE_RELEASE_MODELS === "true"
-        ? `/release-models/${fileName}`
-        : `/${fileName}`;
-}
-
-export interface ModelOption {
-    label: string;
-    url: string;
-}
-
-export const DEFAULT_SCENE: ModelOption = { label: "park", url: "/park.glb" };
-
-export const OPTIONS: ModelOption[] = [
-    { label: "a_jingzi", url: largeModelUrl("a_jingzi.glb") },
-    { label: "big-park", url: largeModelUrl("big-park.glb") },
-    DEFAULT_SCENE,
-    {
-        label: "bolt_action_rifle_7_62_4k",
-        url: "/bolt_action_rifle_7_62_4k.gltf/bolt_action_rifle_7_62_4k.gltf",
-    },
-    {
-        label: "ship_pinnace_4k",
-        url: "/ship_pinnace_4k.gltf/ship_pinnace_4k.gltf",
-    },
+export const factories = [
+    { page: "#/x02", label: "X02 厂房", url: "/x02.glb" },
+    { page: "#/x06", label: "X06 厂房", url: "/x06/ship_pinnace_4k.gltf" },
+    { page: "#/x12", label: "X12 厂房", url: "/x12.glb" },
 ];

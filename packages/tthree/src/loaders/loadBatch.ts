@@ -30,8 +30,12 @@ export async function loadBatch(
     const workers = await Promise.allSettled([worker(), worker()]);
     const error = workers.find((result) => result.status === "rejected");
     if (error || stopped()) {
-        for (const result of results) result?.dispose();
-        if (error) throw error.reason;
+        for (const result of results) {
+            result?.dispose();
+        }
+        if (error) {
+            throw error.reason;
+        }
         return [];
     }
     return results.filter((result) => result !== null);

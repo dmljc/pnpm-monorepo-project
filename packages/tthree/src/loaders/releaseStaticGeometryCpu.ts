@@ -45,7 +45,9 @@ export function releaseStaticGeometryCpu(root: Object3D): void {
 
     root.traverse((object) => {
         const host = object as GeometryObject;
-        if (!host.geometry) return;
+        if (!host.geometry) {
+            return;
+        }
         if (
             host.isSkinnedMesh ||
             host.isInstancedMesh ||
@@ -57,13 +59,21 @@ export function releaseStaticGeometryCpu(root: Object3D): void {
 
     root.traverse((object) => {
         const host = object as GeometryObject;
-        if (!host.isMesh && !host.isLine && !host.isPoints) return;
+        if (!host.isMesh && !host.isLine && !host.isPoints) {
+            return;
+        }
+
         const geometry = host.geometry;
-        if (!geometry || blocked.has(geometry)) return;
+        if (!geometry || blocked.has(geometry)) {
+            return;
+        }
 
         const position = geometry.getAttribute("position") as
             (BufferAttribute & { isGLBufferAttribute?: boolean }) | undefined;
-        if (position?.isGLBufferAttribute) return;
+        if (position?.isGLBufferAttribute) {
+            return;
+        }
+
         // 包围体必须在清空顶点前算好，之后视锥裁剪不再读 position。
         if (position && geometry.boundingBox === null) {
             geometry.computeBoundingBox();
@@ -76,17 +86,26 @@ export function releaseStaticGeometryCpu(root: Object3D): void {
         for (const name of Object.keys(geometry.attributes)) {
             attributes.push(geometry.getAttribute(name) as BufferAttribute);
         }
-        if (geometry.index) attributes.push(geometry.index);
+        if (geometry.index) {
+            attributes.push(geometry.index);
+        }
 
         const targets: UploadTarget[] = [];
         for (const attribute of attributes) {
             const target = uploadTarget(attribute);
-            if (!target?.array || target.array.byteLength === 0) continue;
+            if (!target?.array || target.array.byteLength === 0) {
+                continue;
+            }
+
             // 多个网格共用同一份属性时只登记一次，避免重复清空。
-            if (scheduled.has(target)) continue;
+            if (scheduled.has(target)) {
+                continue;
+            }
             targets.push(target);
         }
-        if (targets.length === 0) return;
+        if (targets.length === 0) {
+            return;
+        }
 
         // 保持视锥裁剪。仅在网格真正进入视野并上传后释放 CPU 数据。
         for (const target of targets) {
@@ -133,7 +152,9 @@ function uploadTarget(attribute: BufferAttribute): UploadTarget | undefined {
  */
 function noteFreed(bytes: number): void {
     freedBytes += bytes;
-    if (logTimer !== undefined) return;
+    if (logTimer !== undefined) {
+        return;
+    }
     logTimer = setTimeout(() => {
         const megabytes = freedBytes / (1024 * 1024);
         freedBytes = 0;

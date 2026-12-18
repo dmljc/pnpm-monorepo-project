@@ -34,6 +34,7 @@ pnpm add -D @types/three@^0.187.0
 
 ## 代码编写原则
 
+- 业务侧只通过 `Tthree` 实例的公开属性和方法使用 SDK，不跨模块调用内部管理器。需要多个模块协作的操作由 `Tthree` 统一编排，例如用 `app.switchModel(url)` 切换模型，业务侧只负责选择地址和展示进度。
 - 优先使用原生 TypeScript 语法。可空对象只调用一个方法时优先用 `?.`，例如 `this.animationManager?.clearFrameUpdaters()`；多个操作依赖同一条件或判断较复杂时使用 `if`。
 - 生命周期按执行顺序自上而下编写。由 `Tthree` 编排初始化、失败回滚和资源释放，生命周期管理器负责状态转换和清理回调。
 - 简单逻辑直接写，复杂逻辑按职责拆分。允许少量重复，只有在能简化调用、复用明确的业务逻辑时才提取公共函数。不为统一调用形式而包装判空、回调执行或普通资源释放。
@@ -41,6 +42,13 @@ pnpm add -D @types/three@^0.187.0
 - 多个监听器互不依赖时，在循环内对每次调用单独使用 `try/catch`，避免单个同步异常中断后续通知。`try/catch` 不能捕获未等待的 Promise 拒绝；对于不等待返回值的同步通知，业务侧应自行处理异步任务中的异常。
 - 注释遵循下方「注释风格」。核心流程用中文说明执行顺序、资源归属和特殊处理原因，不逐行复述代码。
 - 异常处理不应掩盖正常流程。初始化失败时保留原始错误并回滚已创建资源；`addDisposer()` 注册的清理回调单独捕获异常，避免阻断后续释放。可空对象销毁优先用 `?.`。
+
+### 控制流与可读性
+
+- `src` 下的 `if`、`else if`、`else`、`for`、`for...of`、`for...in`、`while`、`do...while` 必须使用花括号。即使执行体只有一条 `return`、`continue`、`break` 或 `throw` 语句也不省略。运行 `pnpm run lint` 检查，`pnpm run lint:fix` 自动补齐。
+- 优先提前返回以减少嵌套，避免不必要的 `else`。独立的逻辑块之间留一个空行，不将多条语句压缩到同一行。
+- 普通遍历优先使用 `for...of`。转换、筛选和聚合数据时按需使用 `map`、`filter`、`reduce`。
+- 简单的值选择可以使用三元表达式，避免嵌套三元表达式。处理可空值时，按语义使用 `?.` 和 `??`。
 
 ## 注释风格
 
@@ -52,7 +60,7 @@ pnpm add -D @types/three@^0.187.0
 
 ```typescript
 /** 场景管理器实例 */
-public sceneManager: SceneManager;
+private readonly sceneManager: SceneManager;
 
 /** 生命周期管理器实例 */
 private lifecycleManager: LifecycleManager;

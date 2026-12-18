@@ -1,7 +1,15 @@
 import { DEFAULT_DRACO_PATH } from "../config/defaults";
 import type { ModelOptions } from "../core/interface";
 import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
-import { Group, Object3D, SkinnedMesh, InstancedMesh } from "three";
+import {
+    Group,
+    Object3D,
+    SkinnedMesh,
+    InstancedMesh,
+    Cache,
+    LoadingManager as ThreeLoadingManager,
+    ImageBitmapLoader,
+} from "three";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { loadBatch } from "./loadBatch";
 import type { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
@@ -38,11 +46,15 @@ interface GltfParserResources {
 function releaseLoadedGltf(gltf: GLTF): void {
     const record = gltf as unknown as { parser?: GltfParserResources };
     const parser = record.parser;
-    if (!parser) return;
+    if (!parser) {
+        return;
+    }
 
     // BIN 块同时挂在扩展和 cache 的 buffer:0 上，只清一边回收不掉。
     const binary = parser.extensions?.KHR_binary_glTF;
-    if (binary) binary.body = null;
+    if (binary) {
+        binary.body = null;
+    }
 
     parser.cache?.removeAll?.();
     parser.associations?.clear();
@@ -74,6 +86,9 @@ export interface ModelLoadProgress {
     /** 资源进度，按请求数量计算百分比（0～100），不代表已下载的字节比例。 */
     progress: number;
 }
+
+/** 隔离不同下载任务在 Three.js 全局请求表中的键 */
+let taskId = 0;
 
 type TaskProgress = (stage: "loading" | "processing", percent: number) => void;
 
@@ -113,8 +128,12 @@ class ModelTemplate {
      * 创建模型模板并持有初始引用
      *
      * @param data - 模板持有的模型数据和资源信息
+     * @param bitmaps - 本模板解码的图片，不包含业务侧后续添加的纹理
      */
-    constructor(readonly data: Omit<ModelLoadResult, "dispose">) {}
+    constructor(
+        readonly data: Omit<ModelLoadResult, "dispose">,
+        private readonly bitmaps: Set<ImageBitmap>,
+    ) {}
 
     /**
      * 为缓存或模型实例增加一次模板引用
@@ -133,6 +152,11 @@ class ModelTemplate {
     release() {
         if (--this.references === 0) {
             disposeObject(this.data.gltf.scenes);
+            // Texture.dispose() 只释放 GPU 纹理，图片由模板的最后一个引用负责关闭。
+            for (const bitmap of this.bitmaps) {
+                bitmap.close();
+            }
+            this.bitmaps.clear();
         }
     }
 }
@@ -161,9 +185,6 @@ class ModelTemplate {
  * ```
  */
 export class ModelLoader {
-    /** GLTF 加载器实例 */
-    private gltfLoader: GLTFLoader;
-
     /** Draco 加载器实例 */
     private dracoLoader: DRACOLoader | undefined;
 
@@ -180,21 +201,25 @@ export class ModelLoader {
     private readonly pending = new Map<
         string,
         {
+            controller: AbortController;
             promise: Promise<ModelTemplate>;
             listeners: Set<TaskProgress>;
         }
     >();
 
+    /** 尚未结束的加载任务，包含取消后仍在退出的解析任务 */
+    private readonly activeTasks = new Set<AbortController>();
+
+    /** 实际运行的任务数，同地址共享请求只计一次。 @internal */
+    get activeTaskCount(): number {
+        return this.activeTasks.size;
+    }
+
     /** 尚未释放的模型实例的清理回调 */
     private readonly instances = new Set<() => void>();
 
-    /** 用于在加载器销毁时通知各加载任务的控制器 */
-    private readonly lifetime = new AbortController();
-
     /** 加载器是否已销毁 */
-    private get disposed() {
-        return this.lifetime.signal.aborted;
-    }
+    private disposed = false;
 
     /** 加载配置 */
     private config: ModelLoaderConfig;
@@ -229,10 +254,6 @@ export class ModelLoader {
             },
         });
 
-        // 创建 GLTF 加载器
-        const manager = this.loadingManager.getManager();
-        this.gltfLoader = new GLTFLoader(manager);
-
         if (config.draco?.enabled) {
             this.dracoReady = this.setupDracoLoader(
                 config.draco.decoderPath ?? DEFAULT_DRACO_PATH,
@@ -249,14 +270,14 @@ export class ModelLoader {
     private async setupDracoLoader(decoderPath: string): Promise<void> {
         const { DRACOLoader } =
             await import("three/addons/loaders/DRACOLoader.js");
-        if (this.disposed) return;
+        if (this.disposed) {
+            return;
+        }
+
         this.dracoLoader = new DRACOLoader();
 
         // 设置解码器路径
         this.dracoLoader.setDecoderPath(decoderPath);
-
-        // 配置 GLTF 加载器使用 Draco
-        this.gltfLoader.setDRACOLoader(this.dracoLoader);
     }
 
     /**
@@ -281,17 +302,25 @@ export class ModelLoader {
         this.checkActive();
         if (useCache) {
             const cached = this.getCachedModel(url);
-            if (cached) return cached;
+            if (cached) {
+                return cached;
+            }
         }
         let task = useCache ? this.pending.get(url) : undefined;
         const owner = !task;
         let template: ModelTemplate | undefined;
         if (!task) {
             const listeners = new Set<TaskProgress>();
+            const manager = new ThreeLoadingManager();
+            const controller = manager.abortController;
             task = {
+                controller,
                 listeners,
-                promise: this.startTask(url, (stage, percent) => {
-                    if (this.disposed) return;
+                promise: this.startTask(url, manager, (stage, percent) => {
+                    if (controller.signal.aborted) {
+                        return;
+                    }
+
                     for (const listener of listeners) {
                         try {
                             listener(stage, percent);
@@ -301,11 +330,16 @@ export class ModelLoader {
                     }
                 }),
             };
-            if (useCache) this.pending.set(url, task);
+            if (useCache) {
+                this.pending.set(url, task);
+            }
         }
-        if (onProgress) task.listeners.add(onProgress);
+        if (onProgress) {
+            task.listeners.add(onProgress);
+        }
         try {
             template = await task.promise;
+            task.controller.signal.throwIfAborted();
             this.checkActive();
             const result = this.instantiate(template);
             if (useCache && this.pending.get(url) === task) {
@@ -322,8 +356,12 @@ export class ModelLoader {
                 throw error;
             }
         } finally {
-            if (onProgress) task.listeners.delete(onProgress);
-            if (this.pending.get(url) === task) this.pending.delete(url);
+            if (onProgress) {
+                task.listeners.delete(onProgress);
+            }
+            if (this.pending.get(url) === task) {
+                this.pending.delete(url);
+            }
             // 同一任务的其他等待者也必须先拿到实例，避免回调清缓存时提前销毁。
             if (owner && template) {
                 const completed = template;
@@ -338,67 +376,183 @@ export class ModelLoader {
      * @returns void
      */
     private checkActive(): void {
-        if (this.disposed)
+        if (this.disposed) {
             throw new DOMException("模型加载器已销毁", "AbortError");
+        }
     }
 
     /**
-     * 启动模型加载任务，加载器销毁时立即结束等待并回收迟到的结果
+     * 切换页面时终止旧任务，保留新页面仍需要的同地址下载
      *
-     * @param url - 模型文件地址
-     * @param report - 接收下载和网格处理进度的回调
-     * @returns 模型模板加载任务
+     * @internal
+     * @param nextUrl - 即将展示的模型地址
+     * @returns void
+     */
+    cancelPendingExcept(nextUrl: string): void {
+        for (const [url, task] of this.pending) {
+            if (url === nextUrl) {
+                continue;
+            }
+
+            this.pending.delete(url);
+            task.controller.abort();
+        }
+    }
+
+    /**
+     * 将任务绑定到加载器生命周期，销毁时也取消未使用缓存的下载
+     *
+     * @param url - 模型地址
+     * @param manager - 当前任务独立的资源请求管理器
+     * @param report - 下载和处理进度回调
+     * @returns 已解析的模型模板
      */
     private startTask(
         url: string,
+        manager: ThreeLoadingManager,
         report: TaskProgress,
     ): Promise<ModelTemplate> {
-        const { signal } = this.lifetime;
+        const { abortController } = manager;
+        const { signal } = abortController;
+        this.activeTasks.add(abortController);
+        // 解码可能无法中断。调用方立即收到取消，后台任务真正结束后再移出统计。
         return new Promise((resolve, reject) => {
-            const abort = () => reject(signal.reason);
-            signal.addEventListener("abort", abort, { once: true });
-            this.loadTemplate(url, report).then(
-                (template) => {
-                    signal.removeEventListener("abort", abort);
-                    if (signal.aborted) template.release();
-                    else resolve(template);
-                },
-                (error) => {
-                    signal.removeEventListener("abort", abort);
-                    reject(error);
-                },
-            );
+            const cancel = () => reject(signal.reason);
+            signal.addEventListener("abort", cancel, { once: true });
+            this.loadTemplate(url, manager, report)
+                .then((template) => {
+                    if (signal.aborted) {
+                        template.release();
+                    } else {
+                        resolve(template);
+                    }
+                }, reject)
+                .finally(() => {
+                    signal.removeEventListener("abort", cancel);
+                    this.activeTasks.delete(abortController);
+                });
         });
     }
 
     /**
-     * 加载并解析 glTF，处理网格后创建可共享的模型模板
+     * 隔离可取消的下载，同时将原始资源地址和计数交给统一的进度管理器
      *
-     * @param url - 模型文件地址
-     * @param report - 接收下载和网格处理进度的回调
-     * @returns 解析和处理后的模型模板
+     * @param manager - 当前任务独立的请求管理器
+     * @returns void
+     */
+    private configureRequests(manager: ThreeLoadingManager): void {
+        const { signal } = manager.abortController;
+        // Three.js 按 URL 在全局合并请求。片段不发送给服务器，避免取消时误伤其他实例或快速重试。
+        const suffix = `#tthree-${++taskId}`;
+        const progress = this.loadingManager.getManager();
+        manager.setURLModifier((path) =>
+            /^(blob:|data:)/i.test(path) ? path : path + suffix,
+        );
+        const original = (path: string) =>
+            path.endsWith(suffix) ? path.slice(0, -suffix.length) : path;
+        manager.itemStart = (path) => progress.itemStart(original(path));
+        manager.itemEnd = (path) => {
+            if (path.endsWith(suffix)) {
+                Cache.remove(`file:${path}`);
+                Cache.remove(`image-bitmap:${path}`);
+            }
+            progress.itemEnd(original(path));
+        };
+        manager.itemError = (path) => {
+            if (!signal.aborted) {
+                progress.itemError(original(path));
+            }
+        };
+    }
+
+    /**
+     * 只记录模型自身解码的图片，不接管业务替换的纹理或全局缓存中的共享图片
+     *
+     * @param loader - 本次加载使用的 glTF 加载器
+     * @returns 模板持有的图片集合
+     */
+    private trackBitmaps(loader: GLTFLoader): Set<ImageBitmap> {
+        const { signal } = loader.manager.abortController;
+        const bitmaps = new Set<ImageBitmap>();
+        loader.register((parser) => {
+            const images = parser.textureLoader;
+            // 解析失败时没有完整场景可遍历，必须在图片解码完成时记录所有权。
+            if (images instanceof ImageBitmapLoader) {
+                const load = images.load.bind(images);
+                images.load = (path, onLoad, onProgress, onError) => {
+                    const shared =
+                        Cache.enabled && /^(data:|blob:)/i.test(path);
+                    load(
+                        path,
+                        (bitmap) => {
+                            if (!shared) {
+                                if (signal.aborted) {
+                                    bitmap.close();
+                                } else {
+                                    bitmaps.add(bitmap);
+                                }
+                            }
+                            onLoad?.(bitmap);
+                        },
+                        onProgress,
+                        (error) => {
+                            // 取消时让 GLTFLoader 自行回收内嵌图片 URL，不撤销业务提供的 blob URL。
+                            if (signal.aborted && onLoad) {
+                                (onLoad as (image?: ImageBitmap) => void)();
+                            } else {
+                                onError?.(error);
+                            }
+                        },
+                    );
+                };
+            }
+            return { name: "TthreeBitmapOwnership" };
+        });
+        return bitmaps;
+    }
+
+    /**
+     * 加载模型及其依赖，失败或取消时回收已解码的图片和场景资源
+     *
+     * @param url - 模型地址
+     * @param manager - 任务独立的请求管理器
+     * @param report - 下载和处理进度回调
+     * @returns 供缓存和实例共享的模板
      */
     private async loadTemplate(
         url: string,
+        manager: ThreeLoadingManager,
         report: TaskProgress,
     ): Promise<ModelTemplate> {
+        const { signal } = manager.abortController;
         await this.dracoReady;
-        this.checkActive();
+        signal.throwIfAborted();
+        const loader = new GLTFLoader(manager);
+        if (this.dracoLoader) {
+            loader.setDRACOLoader(this.dracoLoader);
+        }
+
+        this.configureRequests(manager);
+        const bitmaps = this.trackBitmaps(loader);
+        let gltf: GLTF | undefined;
         let bytes = 0;
-        const gltf = await this.gltfLoader.loadAsync(url, (event) => {
-            if (event.lengthComputable && event.total > 0) {
-                bytes = event.total;
-                report("loading", Math.min(100, (100 * event.loaded) / bytes));
-            }
-        });
         try {
-            this.checkActive();
+            gltf = await loader.loadAsync(url, (event) => {
+                if (event.lengthComputable && event.total > 0) {
+                    bytes = event.total;
+                    report(
+                        "loading",
+                        Math.min(100, (100 * event.loaded) / bytes),
+                    );
+                }
+            });
+            signal.throwIfAborted();
             report("processing", 0);
             const resources = modelResources(url, bytes, gltf);
             releaseLoadedGltf(gltf);
             // 先让浏览器回收原始缓冲，再分配合并后的网格。
             await new Promise((resolve) => setTimeout(resolve, 0));
-            this.checkActive();
+            signal.throwIfAborted();
             if (
                 this.config.mergeMeshesByMaterial !== false &&
                 !gltf.animations.length
@@ -406,26 +560,39 @@ export class ModelLoader {
                 const merged = await mergeMeshesByMaterial(
                     gltf.scene,
                     (progress) => {
-                        if (this.disposed) return;
+                        if (signal.aborted) {
+                            return;
+                        }
                         report("processing", progress);
                         this.config.onProcessProgress?.(progress, url);
                     },
+                    signal,
                 );
                 if (merged !== gltf.scene) {
                     gltf.scene = merged as GLTF["scene"];
                     gltf.scenes = [gltf.scene];
                 }
             }
-            this.checkActive();
-            return new ModelTemplate({
-                model: gltf.scene,
-                gltf,
-                url,
-                resources,
-                bytes: resources.reduce((sum, file) => sum + file.bytes, 0),
-            });
+            signal.throwIfAborted();
+            return new ModelTemplate(
+                {
+                    model: gltf.scene,
+                    gltf,
+                    url,
+                    resources,
+                    bytes: resources.reduce((sum, file) => sum + file.bytes, 0),
+                },
+                bitmaps,
+            );
         } catch (error) {
-            disposeObject(gltf.scenes);
+            manager.abortController.abort(error);
+            if (gltf) {
+                disposeObject(gltf.scenes);
+            }
+            for (const bitmap of bitmaps) {
+                bitmap.close();
+            }
+            bitmaps.clear();
             throw error;
         }
     }
@@ -440,15 +607,24 @@ export class ModelLoader {
         const { gltf } = template.data;
         const scenes = gltf.scenes.map((scene) => clone(scene) as Group);
         const model = scenes[gltf.scenes.indexOf(gltf.scene)];
-        if (this.config.releaseGeometryCpu) releaseStaticGeometryCpu(model);
+        if (this.config.releaseGeometryCpu) {
+            releaseStaticGeometryCpu(model);
+        }
         template.retain();
         const dispose = () => {
-            if (!this.instances.delete(dispose)) return;
+            if (!this.instances.delete(dispose)) {
+                return;
+            }
+
             for (const scene of scenes) {
                 scene.removeFromParent();
                 scene.traverse((node) => {
-                    if (node instanceof SkinnedMesh) node.skeleton?.dispose();
-                    if (node instanceof InstancedMesh) node.dispose();
+                    if (node instanceof SkinnedMesh) {
+                        node.skeleton?.dispose();
+                    }
+                    if (node instanceof InstancedMesh) {
+                        node.dispose();
+                    }
                 });
             }
             template.release();
@@ -510,7 +686,10 @@ export class ModelLoader {
     public clearCache(url: string): boolean {
         this.pending.delete(url);
         const cached = this.cache.get(url);
-        if (!cached) return false;
+        if (!cached) {
+            return false;
+        }
+
         this.cache.delete(url);
         cached.release();
         return true;
@@ -523,7 +702,9 @@ export class ModelLoader {
      */
     public clearAllCache(): void {
         this.pending.clear();
-        for (const cached of this.cache.values()) cached.release();
+        for (const cached of this.cache.values()) {
+            cached.release();
+        }
         this.cache.clear();
     }
 
@@ -551,9 +732,18 @@ export class ModelLoader {
      * @returns void
      */
     public dispose(): void {
-        if (this.disposed) return;
-        this.lifetime.abort();
-        for (const release of this.instances) release();
+        if (this.disposed) {
+            return;
+        }
+
+        this.disposed = true;
+        for (const controller of this.activeTasks) {
+            controller.abort();
+        }
+        this.pending.clear();
+        for (const release of this.instances) {
+            release();
+        }
         this.clearAllCache();
 
         // 销毁 Draco 加载器
@@ -610,21 +800,28 @@ function modelResources(
     for (const kind of ["buffer", "image"] as const) {
         const items = kind === "buffer" ? json.buffers : json.images;
         for (const { uri } of items ?? []) {
-            if (!uri || /^data:/i.test(uri)) continue;
-            if (!URL.canParse(uri, main)) continue;
+            if (!uri || /^data:/i.test(uri)) {
+                continue;
+            }
+            if (!URL.canParse(uri, main)) {
+                continue;
+            }
+
             const target = new URL(uri, main);
             target.hash = "";
-            if (!files.has(target.href))
+            if (!files.has(target.href)) {
                 files.set(target.href, { url: target.href, kind, bytes: 0 });
+            }
         }
     }
     for (const entry of performance.getEntriesByType(
         "resource",
     ) as PerformanceResourceTiming[]) {
         const file = files.get(entry.name.split("#")[0]);
-        if (file)
+        if (file) {
             file.bytes =
                 entry.decodedBodySize || entry.encodedBodySize || file.bytes;
+        }
     }
     return [...files.values()];
 }

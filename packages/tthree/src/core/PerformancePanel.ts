@@ -1,8 +1,12 @@
+import type { AssetLoadManager } from "../managers/AssetLoadManager";
+import { SceneMemory } from "../utils/sceneMemory";
 import type { InteractionBudget } from "./InteractionBudget";
 import { Mesh, type Object3D } from "three";
 import type { ModelResource, ModelLoadResult } from "../loaders/ModelLoader";
 import type { PerspectiveCamera, Scene, WebGLRenderer } from "three";
 import { estimateTriangles, measureFrustum } from "../utils/frustumStats";
+
+export type ModelCounts = AssetLoadManager["resourceCounts"];
 
 /** 面板刷新间隔。数字按帧累计，满一秒再写到界面上。 */
 const UPDATE_INTERVAL_MS = 1000;
@@ -96,8 +100,25 @@ export class PerformancePanel {
      * @returns void
      */
     public trackModel(result: ModelLoadResult): void {
-        if (result.resources) this.files.set(result.model, result.resources);
+        if (result.resources) {
+            this.files.set(result.model, result.resources);
+        }
     }
+
+    /** 渲染器已分配的几何体、纹理和着色器程序数量 */
+    private readonly rendererCounts: HTMLSpanElement;
+
+    /** SDK 持有的模型实例、缓存和加载任务数量 */
+    private readonly modelCounts: HTMLSpanElement;
+
+    /** 场景几何缓冲的 CPU 和 GPU 用量 */
+    private readonly geometryMemory: HTMLSpanElement;
+
+    /** 场景材质纹理估算用量 */
+    private readonly textureMemory: HTMLSpanElement;
+
+    /** 浏览器报告的已用 JavaScript 堆 */
+    private readonly heapMemory: HTMLSpanElement;
 
     /** 上次把数字写到界面上的时间 */
     private lastSample = 0;
@@ -105,8 +126,9 @@ export class PerformancePanel {
     /**
      * 创建性能面板
      *
+     * @param getCounts - 获取当前模型资源数量
      */
-    constructor() {
+    constructor(private readonly getCounts: () => ModelCounts | undefined) {
         this.root = document.createElement("div");
         this.root.dataset.performancePanel = "true";
         applyPanelStyle(this.root);
@@ -114,7 +136,7 @@ export class PerformancePanel {
         this.stateNode = this.addRow("状态");
         this.cpuNode = this.addRow("CPU 耗时");
         this.gpuNode = this.addRow("GPU 耗时");
-        this.root.title = "交互耗时：CPU / GPU，分别统计最近 60 个有效样本";
+
         this.callsNode = this.addRow("绘制次数");
         this.sceneTriangles = this.addRow("场景三角形");
         this.trianglesNode = this.addRow("渲染三角形");
@@ -123,6 +145,11 @@ export class PerformancePanel {
         this.canvasNode = this.addRow("渲染尺寸");
         this.meshRate = this.addRow("Mesh 剔除率");
         this.triangleRate = this.addRow("三角形剔除率");
+        this.rendererCounts = this.addRow("几何 / 纹理 / 程序");
+        this.modelCounts = this.addRow("实例 / 缓存 / 任务");
+        this.geometryMemory = this.addRow("几何 CPU / GPU≈");
+        this.textureMemory = this.addRow("材质纹理 GPU≈");
+        this.heapMemory = this.addRow("JS 已用堆");
     }
 
     /**
@@ -132,7 +159,9 @@ export class PerformancePanel {
      * @returns void
      */
     public mount(parent: ParentNode = document.body): void {
-        if (this.root.isConnected) return;
+        if (this.root.isConnected) {
+            return;
+        }
 
         this.frames = 0;
         this.lastSample = performance.now();
@@ -158,11 +187,15 @@ export class PerformancePanel {
         animating = false,
         budget?: InteractionBudget,
     ): void {
-        if (rendered) this.frames += 1;
+        if (rendered) {
+            this.frames += 1;
+        }
         this.animated ||= animating;
         const now = performance.now();
         const elapsed = now - this.lastSample;
-        if (elapsed < UPDATE_INTERVAL_MS) return;
+        if (elapsed < UPDATE_INTERVAL_MS) {
+            return;
+        }
         if (budget) {
             const [cpu, gpu] = budget.summary();
             setText(this.cpuNode, cpu === "—" ? cpu : `${cpu} ms`);
@@ -195,7 +228,31 @@ export class PerformancePanel {
         setText(this.ratioNode, ratio > 0 ? `${ratio.toFixed(2)} 倍` : "—");
         setText(this.canvasNode, `${canvas.width}×${canvas.height} 像素`);
 
-        if (!drew || !scene) return;
+        // 加载、回收和堆内存变化不一定触发绘制，静止时也要采样。
+        const { memory, programs } = renderer.info;
+        setText(
+            this.rendererCounts,
+            `${memory.geometries} / ${memory.textures} / ${programs?.length ?? "—"}`,
+        );
+        const counts = this.getCounts();
+        setText(
+            this.modelCounts,
+            counts
+                ? `${counts.instances} / ${counts.cached} / ${counts.loading}`
+                : "0 / 0 / 0",
+        );
+        const heap = (
+            performance as Performance & { memory?: { usedJSHeapSize: number } }
+        ).memory?.usedJSHeapSize;
+        setText(
+            this.heapMemory,
+            heap === undefined ? "不支持" : `${mib(heap)} MiB`,
+        );
+
+        if (!drew || !scene) {
+            return;
+        }
+
         this.updateResources(scene);
         if (camera) {
             const stats = measureFrustum(scene, camera);
@@ -209,30 +266,47 @@ export class PerformancePanel {
     }
 
     /**
-     * 汇总场景文件大小与三角形总量
+     * 汇总场景文件、几何缓冲和材质纹理，采样结束后不保留资源引用
      *
      * @param scene - 当前场景
      * @returns void
      */
     private updateResources(scene: Scene): void {
         const files = new Map<string, ModelResource>();
+        const memory = new SceneMemory();
         // 场景总量包含隐藏和视锥外的网格，不随观察角度变化。
         let triangles = 0;
         scene.traverse((object) => {
             const resources = this.files.get(object);
-            if (resources)
+            if (resources) {
                 for (const file of resources) {
-                    if (!files.get(file.url)?.bytes) files.set(file.url, file);
+                    if (!files.get(file.url)?.bytes) {
+                        files.set(file.url, file);
+                    }
                 }
-            if (!(object instanceof Mesh)) return;
+            }
+            memory.include(object);
+            if (!(object instanceof Mesh)) {
+                return;
+            }
             triangles += estimateTriangles(object);
         });
+        setText(
+            this.geometryMemory,
+            `${mib(memory.cpu)} / ${mib(memory.gpu)} MiB`,
+        );
+        setText(
+            this.textureMemory,
+            `${mib(memory.textures)} MiB${memory.partial ? "（部分）" : ""}`,
+        );
         setText(this.sceneTriangles, formatWan(triangles));
         let total = 0;
         let missing = false;
         for (const file of files.values()) {
             total += file.bytes;
-            if (!file.bytes) missing = true;
+            if (!file.bytes) {
+                missing = true;
+            }
         }
         setText(
             this.modelNode,
@@ -289,11 +363,11 @@ function applyPanelStyle(panel: HTMLDivElement): void {
     style.left = "0";
     style.zIndex = "3";
     style.display = "grid";
-    style.gridTemplateColumns = "100px 1fr";
+    style.gridTemplateColumns = "auto 1fr";
     style.columnGap = "12px";
-    style.rowGap = "4px";
+    style.rowGap = "2px";
     style.boxSizing = "border-box";
-    style.width = "236px";
+    style.width = "min(288px, 100vw)";
     style.padding = "10px 12px";
     style.background = "rgba(0, 0, 0, 0.72)";
     style.color = "#f4f4f5";
@@ -345,9 +419,23 @@ function formatWan(value: number): string {
  * @returns 带单位的大小
  */
 function formatMegabytes(bytes: number): string {
-    if (bytes < 1000) return `${bytes} B`;
-    if (bytes < 100000) return `${(bytes / 1000).toFixed(1)} KB`;
+    if (bytes < 1000) {
+        return `${bytes} B`;
+    }
+    if (bytes < 100000) {
+        return `${(bytes / 1000).toFixed(1)} KB`;
+    }
     return `${(bytes / 1_000_000).toFixed(1)} MB`;
+}
+
+/**
+ * 将内存字节数换算为 MiB
+ *
+ * @param bytes - 内存字节数
+ * @returns 保留一位小数的数值
+ */
+function mib(bytes: number): string {
+    return (bytes / 1048576).toFixed(1);
 }
 
 /**

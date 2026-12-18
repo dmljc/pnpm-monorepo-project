@@ -32,7 +32,9 @@ interface Disposable {
  * @returns void
  */
 function release(resource: Disposable, seen: Set<Disposable>) {
-    if (seen.has(resource)) return;
+    if (seen.has(resource)) {
+        return;
+    }
     seen.add(resource);
     resource.dispose();
 }
@@ -49,7 +51,9 @@ export function disposeMaterialTextures(
     seen = new Set<Disposable>(),
 ): void {
     for (const value of Object.values(material)) {
-        if (value instanceof Texture) release(value, seen);
+        if (value instanceof Texture) {
+            release(value, seen);
+        }
     }
 }
 
@@ -64,9 +68,14 @@ export function disposeMaterial(
     material: Material | Material[] | undefined,
     seen = new Set<Disposable>(),
 ): void {
-    if (!material) return;
+    if (!material) {
+        return;
+    }
+
     for (const item of Array.isArray(material) ? material : [material]) {
-        if (seen.has(item)) continue;
+        if (seen.has(item)) {
+            continue;
+        }
         disposeMaterialTextures(item, seen);
         release(item, seen);
     }
@@ -83,7 +92,9 @@ export function disposeGeometry(
     geometry: BufferGeometry | undefined,
     seen = new Set<Disposable>(),
 ): void {
-    if (geometry) release(geometry, seen);
+    if (geometry) {
+        release(geometry, seen);
+    }
 }
 
 /**
@@ -95,8 +106,9 @@ export function disposeGeometry(
 export function disposeObject(root: Object3D | Object3D[]): void {
     const seen = new Set<Disposable>();
     function visit(object: Object3D) {
-        for (let i = object.children.length - 1; i >= 0; i--)
+        for (let i = object.children.length - 1; i >= 0; i--) {
             visit(object.children[i]);
+        }
         if (
             object instanceof Mesh ||
             object instanceof Points ||
@@ -105,11 +117,16 @@ export function disposeObject(root: Object3D | Object3D[]): void {
             disposeGeometry(object.geometry, seen);
             disposeMaterial(object.material, seen);
         }
-        if (object instanceof SkinnedMesh && object.skeleton)
+        if (object instanceof SkinnedMesh && object.skeleton) {
             release(object.skeleton, seen);
-        if (thisIsDisposable(object)) release(object, seen);
+        }
+        if (thisIsDisposable(object)) {
+            release(object, seen);
+        }
     }
-    for (const object of Array.isArray(root) ? root : [root]) visit(object);
+    for (const object of Array.isArray(root) ? root : [root]) {
+        visit(object);
+    }
 }
 
 /**

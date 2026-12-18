@@ -168,7 +168,10 @@ export class SceneManager {
      * @returns void
      */
     public applySkyLighting(): void {
-        if (!this.scene || !this.ambientLight || !this.directionalLight) return;
+        if (!this.scene || !this.ambientLight || !this.directionalLight) {
+            return;
+        }
+
         const sky = SCENE_DEFAULTS.ENVIRONMENT;
         this.scene.remove(this.ambientLight);
         this.ambientLight.dispose();
@@ -189,7 +192,9 @@ export class SceneManager {
      * @returns void
      */
     private refreshLightHelpers(): void {
-        if (!this.scene || !this.directionalLight) return;
+        if (!this.scene || !this.directionalLight) {
+            return;
+        }
 
         if (this.lightHelper) {
             this.scene.remove(this.lightHelper);
@@ -267,9 +272,14 @@ export class SceneManager {
             root.updateWorldMatrix(true, false);
             box.expandByObject(root);
         }
-        if (box.isEmpty()) return;
-        if (this.contentBox) this.contentBox.union(box);
-        else this.contentBox = box;
+        if (box.isEmpty()) {
+            return;
+        }
+        if (this.contentBox) {
+            this.contentBox.union(box);
+        } else {
+            this.contentBox = box;
+        }
 
         if (this.directionalLight) {
             fitDirectionalShadow(this.directionalLight, this.contentBox);
@@ -288,6 +298,7 @@ export class SceneManager {
         if (!this.directionalLight?.castShadow) {
             return false;
         }
+
         this.directionalLight.shadow.needsUpdate = true;
         return true;
     }
@@ -322,11 +333,16 @@ export class SceneManager {
      * @returns void
      */
     public refreshShadowContent(): void {
-        if (!this.scene) return;
+        if (!this.scene) {
+            return;
+        }
+
         this.contentBox = undefined;
         const remaining: Object3D[] = [];
         this.scene.traverse((object) => {
-            if (this.shadowRoots.has(object)) remaining.push(object);
+            if (this.shadowRoots.has(object)) {
+                remaining.push(object);
+            }
         });
         this.noteShadowContent(...remaining);
         this.updateShadows();
@@ -349,7 +365,9 @@ export class SceneManager {
 
             const external: Object3D[] = [];
             scene.traverse((node) => {
-                if (this.externalMeshes.has(node)) external.push(node);
+                if (this.externalMeshes.has(node)) {
+                    external.push(node);
+                }
             });
             for (const mesh of external) {
                 try {
