@@ -1,8 +1,8 @@
-**tthree**
+**Tthree**
 
 ---
 
-# tthree
+# Tthree
 
 ## Modules
 

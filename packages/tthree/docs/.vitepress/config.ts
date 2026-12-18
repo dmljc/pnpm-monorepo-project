@@ -1,7 +1,7 @@
 import { defineConfig } from "vitepress";
 
 export default defineConfig({
-    title: "tthree",
+    title: "Tthree",
     description:
         "A TypeScript-based Three.js wrapper library providing core functionality for 3D graphics",
     lang: "zh-CN",
@@ -60,7 +60,7 @@ export default defineConfig({
 
         footer: {
             message: "基于 TypeDoc 生成",
-            copyright: "Copyright © 2025 tthree",
+            copyright: "Copyright © 2025 Tthree",
         },
 
         search: {

@@ -1,4 +1,4 @@
-# tthree
+# Tthree
 
 基于 TypeScript 的 Three.js 封装库，提供模块化的 3D 应用开发能力与可扩展的运行时生命周期管理。
 
@@ -28,7 +28,7 @@ pnpm add -D @types/three@^0.187.0
 
 ## 开发阶段的兼容性原则
 
-`tthree` 尚未在业务项目中投入使用。现阶段设计或重构 API 时，优先考虑接口的一致性、易用性和可维护性，无需考虑对现有业务项目的影响。
+Tthree 尚未在业务项目中投入使用。现阶段设计或重构 API 时，优先考虑接口的一致性、易用性和可维护性，无需考虑对现有业务项目的影响。
 
 可以直接修改或删除旧接口，不必为向后兼容保留旧参数、别名或过渡逻辑。接口变更时，同步更新仓库内的示例和文档。
 
@@ -199,7 +199,7 @@ pnpm -F tthree check:package  # 构建并验证实际 npm 压缩包，不发布
 
 ## 文档编写与生成规范
 
-`tthree` 的手写指南和自动生成的 API 文档统一采用 Ant Design 风格：先用示例说明用法，再用紧凑表格提供查询。新增页面或调整生成规则时，以[快速开始](docs/guide/getting-started.md)、[内核 API](docs/api/index.md) 和[加载器 API](docs/api/loaders.md) 为参考。
+Tthree 的手写指南和自动生成的 API 文档统一采用 Ant Design 风格：先用示例说明用法，再用紧凑表格提供查询。新增页面或调整生成规则时，以[快速开始](docs/guide/getting-started.md)、[内核 API](docs/api/index.md) 和[加载器 API](docs/api/loaders.md) 为参考。
 
 ### 页面结构与示例
 

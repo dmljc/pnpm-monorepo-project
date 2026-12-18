@@ -2,9 +2,9 @@
 layout: home
 
 hero:
-    name: "tthree"
-    text: "Three.js 封装库"
-    tagline: 用 TypeScript 创建三维场景、加载模型并控制视角
+    name: "Tthree"
+    text: "Three.js 应用入口"
+    tagline: 通过一个 Tthree 实例管理场景、相机、模型和渲染循环。
     actions:
         - theme: brand
           text: 快速开始
@@ -14,12 +14,12 @@ hero:
           link: /api/
 
 features:
-    - title: 模型加载
-      details: 加载 GLB 或 GLTF 模型，首批模型入景后自动取景。通过进度回调区分下载、处理和首帧绘制。
-    - title: 场景控制
-      details: 调用 init() 启动渲染，用 stop() 和 start() 暂停与恢复，离开页面时调用 dispose() 释放资源。
-    - title: 画质与性能
-      details: 调整像素比、抗锯齿和阴影分辨率，在画面细节与 GPU 开销之间取舍。
-    - title: TypeScript 支持
-      details: 通过类型提示查看配置项、加载进度和模型返回值，也可以接入已有的 Three.js 相机和渲染器。
+    - title: 场景初始化
+      details: 指定页面容器，调用 init() 创建场景、相机、渲染器和控制器。容器大小变化时，画布和相机自动适配。
+    - title: 模型与视角
+      details: 单个或批量加载 glTF、GLB 模型，自动调整视角。切换模型时复用渲染器，也可以让相机对准指定对象。
+    - title: 按需渲染
+      details: 场景静止时跳过重复绘制。直接修改 Three.js 对象后，调用 invalidate() 请求重绘，同一帧内的多次请求只绘制一次。
+    - title: 扩展与清理
+      details: 直接访问 Three.js 原生对象，通过帧回调更新动画。用 addDisposer() 注册清理函数，在实例销毁时释放自定义资源。
 ---

@@ -1,5 +1,6 @@
 {
     "$schema": "https://typedoc.org/schema.json",
+    "name": "Tthree",
     "entryPoints": ["src/index.ts", "src/loaders/index.ts"],
     "tsconfig": "./tsconfig.json",
     "plugin": ["typedoc-plugin-markdown"],
