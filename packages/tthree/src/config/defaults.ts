@@ -67,9 +67,13 @@ export const CAMERA_DEFAULTS = {
 export const CONTROLS_DEFAULTS = {
     /** OrbitControls 配置 */
     ORBIT: {
-        // 仅覆盖与 OrbitControls 默认值不同的项。
+        // 启用阻尼
         enableDamping: true,
+        // 垂直旋转最多到平视，避免相机绕到目标点下方
+        maxPolarAngle: Math.PI / 2,
+        // 最小距离 1米
         minDistance: 1,
+        // 最大距离 1000米
         maxDistance: 1000,
     },
 } as const;
