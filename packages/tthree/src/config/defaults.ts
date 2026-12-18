@@ -44,7 +44,8 @@ export const RENDERER_DEFAULTS = {
  * 相机默认配置
  */
 export const CAMERA_DEFAULTS = {
-    FIT_PADDING: 1.35,
+    FIT_PADDING: 1.2,
+    FIT_FOV: 45,
     /** 透视相机参数 */
     PERSPECTIVE: {
         fov: 75,

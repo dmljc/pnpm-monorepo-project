@@ -33,6 +33,8 @@ export class CameraController {
     /** 控制器实例 */
     public controls: OrbitControls | undefined;
 
+    private defaultCamera?: PerspectiveCamera;
+
     private initialView?: {
         position: Vector3;
         quaternion: PerspectiveCamera["quaternion"];
@@ -83,7 +85,7 @@ export class CameraController {
         };
     }
 
-    /** 恢复取景前的投影和姿态，保留 resize 更新后的 aspect。 */
+    /** 恢复已保存的投影和姿态，保留 resize 更新后的 aspect。 */
     public resetView(): void {
         const { camera, controls, initialView: view } = this;
         if (!camera || !view) return;
@@ -108,35 +110,89 @@ export class CameraController {
     }
 
     /** 调整相机和控制器目标，使指定对象进入视野。 */
-    public fitToObject(object: Object3D, padding: number): void {
+    public fitToObject(object: Object3D | Object3D[], padding: number): void {
         const camera = this.camera;
         if (!camera) return;
 
-        object.updateWorldMatrix(true, true);
-        const bounds = new Box3().setFromObject(object);
+        const bounds = new Box3();
+        for (const item of Array.isArray(object) ? object : [object]) {
+            item.updateWorldMatrix(true, false);
+            bounds.expandByObject(item);
+        }
         if (bounds.isEmpty()) return;
 
         const center = bounds.getCenter(new Vector3());
-        const size = bounds.getSize(new Vector3());
-        const radius =
-            Math.max(size.length() * 0.5, 0.01) * Math.max(padding, 1);
-        const halfFov = (camera.fov * Math.PI) / 360;
-        const distance = radius / Math.sin(halfFov);
+        // 将包围盒八个角转到相机坐标系，保留当前观察方向。
+        const rotation = camera.quaternion.clone().invert();
+        const corners: Vector3[] = [];
+        for (const x of [bounds.min.x, bounds.max.x]) {
+            for (const y of [bounds.min.y, bounds.max.y]) {
+                for (const z of [bounds.min.z, bounds.max.z]) {
+                    corners.push(
+                        new Vector3(x, y, z)
+                            .sub(center)
+                            .applyQuaternion(rotation),
+                    );
+                }
+            }
+        }
 
-        camera.position.set(
-            center.x + distance * 0.45,
-            center.y + distance * 0.3,
-            center.z + distance,
-        );
+        // 默认广角会放大近端、压缩远端。仅对内置相机的默认视场缩小广角。
+        if (
+            camera === this.defaultCamera &&
+            camera.fov === CAMERA_DEFAULTS.PERSPECTIVE.fov
+        ) {
+            camera.fov = CAMERA_DEFAULTS.FIT_FOV;
+        }
+        const tanY =
+            Math.tan((camera.getEffectiveFOV() * Math.PI) / 360) /
+            Math.max(1, padding);
+        const tanX = tanY * (camera.aspect || 1);
+        // 任意两角点的投影都要放入视口。对每对角点求所需距离，取最大值。
+        const depth = Math.max(...corners.map((p) => p.z));
+        let distance = depth * 1.05 + 0.01;
+        for (const a of corners) {
+            for (const b of corners) {
+                const span = Math.max((a.x - b.x) / tanX, (a.y - b.y) / tanY);
+                distance = Math.max(distance, (span + a.z + b.z) / 2);
+            }
+        }
+
+        // 在确定的距离上求两侧投影相等时的偏移，避免俯视时画面偏下。
+        const centerOffset = (axis: "x" | "y") => {
+            let slope = 0;
+            for (const a of corners) {
+                for (const b of corners) {
+                    slope = Math.max(
+                        slope,
+                        (a[axis] - b[axis]) / (2 * distance - a.z - b.z),
+                    );
+                }
+            }
+            return Math.max(
+                ...corners.map((p) => p[axis] - (distance - p.z) * slope),
+            );
+        };
+        const offset = new Vector3(centerOffset("x"), centerOffset("y"), 0);
+        center.add(offset.applyQuaternion(camera.quaternion));
+        const direction = camera.getWorldDirection(new Vector3());
+        camera.position.copy(center).addScaledVector(direction, -distance);
         camera.near = Math.max(distance / 1000, 0.001);
         camera.far = Math.max(distance * 10, camera.near + 1);
         camera.lookAt(center);
         camera.updateProjectionMatrix();
 
         if (this.controls) {
-            this.controls.target.copy(center);
-            this.controls.update();
+            const controls = this.controls;
+            // 避免默认缩放范围将极大或极小模型的取景距离截断。
+            controls.minDistance = Math.min(
+                controls.minDistance,
+                distance / 10,
+            );
+            controls.maxDistance = Math.max(controls.maxDistance, distance * 2);
+            controls.target.copy(center);
         }
+        this.update();
     }
 
     /**
@@ -161,6 +217,7 @@ export class CameraController {
         // 让相机看向场景中心，实现俯视效果
         camera.lookAt(0, 0, 0);
 
+        this.defaultCamera = camera;
         this.camera = camera;
         return camera;
     }
@@ -245,6 +302,7 @@ export class CameraController {
             this.cameraHelper = undefined;
         }
         this.initialView = undefined;
+        this.defaultCamera = undefined;
         this.camera = undefined;
     }
 }

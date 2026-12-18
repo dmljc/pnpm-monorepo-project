@@ -28,98 +28,59 @@ yarn add -D @types/three@^0.187.0
 先在页面中添加一个有高度的容器：
 
 ```html
-<div id="canvas-container" style="height: 480px"></div>
+<div id="canvas" style="height: 480px"></div>
 ```
 
-容器挂载后，运行下面的代码。将 `/park.glb` 换成你的模型地址。如果使用 Vite，可以把 `park.glb` 放在 `public` 目录下。
+以 Vite 为例，把模型放到 `public/park.glb`。
 
 ```typescript
 import { Tthree } from "tthree";
 
-const container = document.getElementById("canvas-container")!;
-const app = new Tthree({ container });
-app.init();
+// 1. 获取画布容器
+const container = document.getElementById("canvas")!;
 
-const result = await app.loadModel("/park.glb", { fitCamera: true });
-```
+// 2. 创建实例
+const app = new Tthree({
+    container,
+    // environment: { url: "/sky.hdr", background: true },
+    // performance: ["stats", "panel"],
+});
 
-必须先调用 `app.init()` 启动渲染，再加载模型。`fitCamera: true` 会自动调整视角，让模型完整显示在画面中。拖动画布即可旋转视角。
+// 3. 初始化场景并启动渲染
+app.init(); // 此时 app.isInitialized 为 true
 
-组件卸载或不再使用场景时，调用 `app.dispose()` 释放资源。
-
-## 更多用法
-
-### 显示加载进度
-
-需要进度条时，将上例的 `loadModel()` 调用替换为：
-
-```typescript
+// 4. 加载模型并自动调整视角
 const result = await app.loadModel("/park.glb", {
-    fitCamera: true,
     onProgress: ({ progress, stage }) => {
+        // stage 为 complete 或 error 时，可隐藏进度条
         console.log(stage, `${progress}%`);
     },
 });
+
+// 5. 添加自定义网格
+app.addMesh(mesh);
+
+// 6. 按需 控制渲染和视角
+app.stop();        // 暂停渲染
+app.start();       // 恢复渲染
+app.resetCamera(); // 回到首次取景时的视角
+
+// 7. 按需 移除指定模型或清空所有模型
+app.removeModel(result);
+app.clearModels();
+
+// 8. 按需 移除自定义网格并释放其独占资源
+app.removeMesh(mesh);
+mesh.geometry.dispose();
+mesh.material.dispose();
+
+// 9. 组件卸载或不再使用场景时销毁实例
+app.dispose();
 ```
 
-`await` 返回时，模型可能还没画出来。等 `stage` 为 `complete` 再隐藏进度条；加载失败时，`stage` 为 `error`，`result` 为 `null`。
+内置相机会在首个模型入景时自动取景。用 `loadModels()` 加载首批模型时，SDK 会在加载结束后按所有成功入景的模型统一取景一次。追加模型、使用自定义相机或仅预加载时，默认保持当前视角。
 
-### 控制渲染和移除模型
-
-在按钮的点击事件中按需调用：
-
-```typescript
-app.stop(); // 暂停渲染
-app.start(); // 恢复渲染
-app.resetCamera(); // 恢复初始视角
-
-if (result) app.removeModel(result); // 移除指定模型
-app.clearModels(); // 移除所有已加入场景的模型
-```
-
-### 添加自定义网格
-
-如果还没有模型文件，可以用下面的独立示例在同样的容器中显示一个立方体。
-
-```typescript
-import { Tthree } from "tthree";
-import { BoxGeometry, Mesh, MeshStandardMaterial } from "three";
-
-const container = document.getElementById("canvas-container");
-if (!container) throw new Error("未找到画布容器");
-
-const app = new Tthree({
-    container,
-    helpers: ["grid", "axes"],
-});
-app.init();
-
-const geometry = new BoxGeometry(1, 1, 1);
-const material = new MeshStandardMaterial({ color: 0x00ff00 });
-const cube = new Mesh(geometry, material);
-app.addMesh(cube);
-```
-
-`app.removeMesh(cube)` 只将网格移出场景。若不再复用该网格，且没有其他对象共享其资源，再调用 `geometry.dispose()` 和 `material.dispose()`。
-
-### 环境与性能监测
-
-将上例的实例创建代码替换为以下配置，可加载自定义 HDR 环境并同时显示两种性能监测工具。将 `/sky.hdr` 替换为实际资源地址。
-
-```typescript
-const app = new Tthree({
-    container,
-    environment: { url: "/sky.hdr", intensity: 0.08, background: true },
-    performance: ["stats", "panel"],
-});
-app.init();
-```
-
-## 应用生命周期
-
-- **初始化**：`new Tthree({ container })` 只创建实例。调用 `app.init()` 后，才能加载模型或添加网格。
-- **暂停与恢复**：`app.stop()` 保留场景，调用 `app.start()` 即可继续渲染，无需重新初始化。
-- **销毁**：`app.dispose()` 释放资源，`app.isInitialized` 变为 `false`。
+`loadModel()` 和 `loadModels()` 都支持 `fitCamera: true` 强制取景或 `fitCamera: false` 保持视角。仅预加载时不调整相机。
 
 ## API
 
@@ -154,10 +115,10 @@ app.init();
 | start | 在 stop() 后恢复渲染循环 | - | this |
 | stop | 停止渲染循环，保留场景 | - | this |
 | loadModel | 加载单个模型，失败返回 null | url: string, options?: LoadModelOptions 或 boolean | `Promise<ModelLoadResult \| null>` |
-| loadModels | 批量加载模型，返回成功项 | urls: string[], autoAddToScene?: boolean | `Promise<ModelLoadResult[]>` |
+| loadModels | 批量加载模型，返回成功项 | urls: string[], options?: LoadModelsOptions 或 boolean | `Promise<ModelLoadResult[]>` |
 | removeModel | 移除模型实例，返回是否成功 | target: ModelLoadResult 或 Object3D | boolean |
 | clearModels | 清空已入景模型，返回移除数量 | - | number |
-| resetCamera | 恢复初始视角和控制器目标 | - | this |
+| resetCamera | 恢复首批自动取景视角，无自动取景时恢复初始视角 | - | this |
 | addMesh | 向场景添加网格 | mesh: Mesh | void |
 | removeMesh | 移除自定义网格，不销毁共享资源 | mesh: Mesh | boolean |
 | invalidate | 请求重绘下一帧 | - | this |

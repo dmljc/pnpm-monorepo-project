@@ -25,7 +25,8 @@ export class PerformancePanel {
     /** 运行状态数值 */
     private readonly stateNode: HTMLSpanElement;
 
-    private readonly timingNode: HTMLSpanElement;
+    private readonly cpuNode: HTMLSpanElement;
+    private readonly gpuNode: HTMLSpanElement;
     private lastInteraction = false;
 
     public endFrame(): void {
@@ -98,7 +99,8 @@ export class PerformancePanel {
         applyPanelStyle(this.root);
         this.fpsNode = this.addRow("帧率");
         this.stateNode = this.addRow("状态");
-        this.timingNode = this.addRow("CPU/GPU 耗时");
+        this.cpuNode = this.addRow("CPU 耗时");
+        this.gpuNode = this.addRow("GPU 耗时");
         this.root.title = "交互耗时：CPU / GPU，分别统计最近 60 个有效样本";
         this.callsNode = this.addRow("绘制次数");
         this.sceneTriangles = this.addRow("场景三角形");
@@ -147,7 +149,8 @@ export class PerformancePanel {
         if (elapsed < UPDATE_INTERVAL_MS) return;
         if (budget) {
             const [cpu, gpu] = budget.summary();
-            setText(this.timingNode, `${cpu} / ${gpu} ms`);
+            setText(this.cpuNode, cpu === "—" ? cpu : `${cpu} ms`);
+            setText(this.gpuNode, gpu === "—" ? gpu : `${gpu} ms`);
         }
 
         const drew = this.frames > 0;

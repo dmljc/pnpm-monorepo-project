@@ -8,6 +8,7 @@ export type {
     EnvironmentConfig,
     ModelOptions,
     LoadModelOptions,
+    LoadModelsOptions,
     LoadStage,
     LoadProgress,
 } from "./core/interface";

@@ -70,10 +70,10 @@ const app = new Tthree({
 
 // 初始化并启动渲染循环
 app.init();
-await app.loadModel("/models/character.glb");
+await app.loadModel("/models/character.glb")
 
 // 在组件卸载或场景不再使用时调用：
-// app.dispose();
+app.dispose();
 ```
 
 #### 属性
@@ -95,10 +95,10 @@ await app.loadModel("/models/character.glb");
 | removeMesh {#removemesh-1}               | 移除 addMesh 添加的网格。几何、材质和纹理由调用方管理，可重新添加。                                                                       | mesh: Mesh                                                                            | boolean                                                          |
 | getContainerSize {#getcontainersize}     | 获取容器尺寸                                                                                                                              | -                                                                                     | object                                                           |
 | loadModel {#loadmodel}                   | 加载 GLTF/GLB 模型。请先调用 init()，否则 Promise 将被拒绝。模型加载失败时返回 null。                                                     | `url: string, options?: boolean ｜ [LoadModelOptions](#loadmodeloptions)`             | `Promise<[ModelLoadResult](loaders.md#modelloadresult) ｜ null>` |
-| loadModels {#loadmodels}                 | 批量加载多个模型。请先调用 init()，否则 Promise 将被拒绝。部分失败不影响其余模型；成功项可按需自动入景。                                  | urls: string[], autoAddToScene?: boolean                                              | `Promise<[ModelLoadResult](loaders.md#modelloadresult)[]>`       |
+| loadModels {#loadmodels}                 | 批量加载多个模型。请先调用 init()，否则 Promise 将被拒绝。部分失败不影响其余模型；成功项可按需自动入景。                                  | urls: string[], options?: boolean ｜ [LoadModelsOptions](#loadmodelsoptions)                                              | `Promise<[ModelLoadResult](loaders.md#modelloadresult)[]>`       |
 | removeModel {#removemodel}               | 移除本应用加载的实例，接受加载结果或其 model 根节点。重复移除返回 false。 同一 URL 的最后一个实例移除后释放模板缓存，不影响其他实例。     | `target: [ModelLoadResult](loaders.md#modelloadresult) ｜ Object3D<Object3DEventMap>` | boolean                                                          |
 | clearModels {#clearmodels}               | 清理当前场景内已加载的模型，返回移除数量。保留自定义网格和未入景的预加载实例，不取消在途请求。                                            | -                                                                                     | number                                                           |
-| resetCamera {#resetcamera}               | 恢复初始化时的相机视角及控制器目标，保留当前容器的宽高比。                                                                                | -                                                                                     | this                                                             |
+| resetCamera {#resetcamera}               | 恢复首批自动取景后的视角，未自动取景时恢复初始化视角。                                                                                | -                                                                                     | this                                                             |
 | start {#start-1}                         | 在 stop() 后恢复绘制，保留场景和帧回调。首次启动请调用 init()。                                                                           | -                                                                                     | this                                                             |
 | setPixelRatio {#setpixelratio-1}         | 设置固定渲染像素比并请求重绘，无需重建场景。                                                                                              | pixelRatio: number                                                                    | this                                                             |
 | afterNextRender {#afternextrender}       | 请求重绘，在下一次场景及后处理绘制提交后回调一次。销毁时取消。请先调用 init()，未初始化时抛出错误。暂停期间注册的回调将在恢复绘制后执行。 | `callback: () => void`                                                                | this                                                             |
@@ -114,7 +114,7 @@ await app.loadModel("/models/character.glb");
 
 ##### 代码演示
 
-###### addMesh
+###### addMesh 添加网格模型
 
 ```typescript
 const app = new Tthree({
@@ -126,24 +126,17 @@ app.init();
 app.addMesh(mesh);
 ```
 
-###### loadModel
+###### loadModel 加载单个模型
 
 ```typescript
-const app = new Tthree({ container: el });
-app.init();
 await app.loadModel("/models/character.glb", {
-    fitCamera: true,
     onProgress: ({ stage, progress }) => console.log(stage, progress),
 });
 ```
 
-###### loadModels
+###### loadModels 加载多个模型，即使部分失败也不会中断
 
 ```typescript
-const app = new Tthree({ container: el });
-app.init();
-
-// 批量加载，即使部分失败也不会中断
 await app.loadModels([
     "/models/model1.glb",
     "/models/model2.glb",
@@ -204,8 +197,8 @@ await app.loadModels([
 | 名称                                   | 说明                                                  | 参数                              | 返回值            |
 | -------------------------------------- | ----------------------------------------------------- | --------------------------------- | ----------------- |
 | saveInitialView {#saveinitialview}     | 在相机和控制器就绪后保存初始视角，不复制场景子节点。  | -                                 | void              |
-| resetView {#resetview}                 | 恢复取景前的投影和姿态，保留 resize 更新后的 aspect。 | -                                 | void              |
-| fitToObject {#fittoobject}             | 调整相机和控制器目标，使指定对象进入视野。            | object: Object3D, padding: number | void              |
+| resetView {#resetview}                 | 恢复已保存的投影和姿态，保留 resize 更新后的 aspect。 | -                                 | void              |
+| fitToObject {#fittoobject}             | 调整相机和控制器目标，使指定对象进入视野。            | object: Object3D ｜ Object3D[], padding: number | void              |
 | createCamera {#createcamera}           | 创建透视相机                                          | -                                 | PerspectiveCamera |
 | createControls {#createcontrols}       | 创建轨道控制器                                        | rendererDomElement: HTMLElement   | OrbitControls     |
 | updateSize {#updatesize}               | 更新相机尺寸                                          | width: number, height: number     | void              |
@@ -353,6 +346,10 @@ manager.removeMesh(mesh);
 
 ---
 
+### LoadModelsOptions {#loadmodelsoptions}
+
+批量加载支持下方的 `autoAddToScene`、`fitCamera` 和 `padding`。按整批成功入景的模型统一取景一次。
+
 ### LoadModelOptions {#loadmodeloptions}
 
 #### 属性
@@ -360,8 +357,8 @@ manager.removeMesh(mesh);
 | 参数                                       | 说明                                                     | 类型                                             | 默认值  |
 | ------------------------------------------ | -------------------------------------------------------- | ------------------------------------------------ | ------- |
 | autoAddToScene? {#property-autoaddtoscene} | 默认自动入景。关闭时实例准备好即完成，且不调整相机。     | boolean                                          | -       |
-| fitCamera? {#property-fitcamera}           | 入景后自动适配相机。                                     | boolean                                          | `false` |
-| padding? {#property-padding}               | 相机适配边距系数。                                       | number                                           | -       |
+| fitCamera? {#property-fitcamera}           | 首批入景时自动取景，追加模型或使用自定义相机时保持视角。                                     | boolean                                          | 自动 |
+| padding? {#property-padding}               | 相机适配边距系数，默认 1.2。                                       | number                                           | -       |
 | onProgress? {#property-onprogress}         | 单次加载进度；自动入景时 complete 在首帧绘制提交后发出。 | `(event: [LoadProgress](#loadprogress)) => void` | -       |
 | onError? {#property-onerror}               | 单次加载失败通知。                                       | `(error: Error) => void`                         | -       |
 

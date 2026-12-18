@@ -42,15 +42,21 @@ export interface LoadProgress {
 export interface LoadModelOptions {
     /** 默认自动入景。关闭时实例准备好即完成，且不调整相机。 */
     autoAddToScene?: boolean;
-    /** 入景后自动适配相机，默认关闭。 */
+    /** 默认仅内置相机首次入景时取景。true 强制取景，false 保持视角。 */
     fitCamera?: boolean;
-    /** 相机适配边距系数。 */
+    /** 相机适配边距系数，默认 1.2。 */
     padding?: number;
     /** 单次加载进度；自动入景时 complete 在首帧绘制提交后发出。 */
     onProgress?: (event: LoadProgress) => void;
     /** 单次加载失败通知。 */
     onError?: (error: Error) => void;
 }
+
+/** 批量加载时对整批成功入景的模型统一取景。 */
+export type LoadModelsOptions = Pick<
+    LoadModelOptions,
+    "autoAddToScene" | "fitCamera" | "padding"
+>;
 
 export interface ModelOptions {
     /** Draco 解码配置，默认关闭 */

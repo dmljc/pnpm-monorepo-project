@@ -5,7 +5,11 @@ import { RenderEngine } from "./RenderEngine";
 import { SceneManager } from "./SceneManager";
 import { CameraController } from "./CameraController";
 import { LoadProgressTracker } from "../loaders/LoadProgressTracker";
-import type { LoadModelOptions, TthreeConfig } from "./interface";
+import type {
+    LoadModelOptions,
+    LoadModelsOptions,
+    TthreeConfig,
+} from "./interface";
 import type { ModelLoadResult } from "../loaders/ModelLoader";
 import { LifecycleManager } from "../managers/LifecycleManager";
 import { ResizeManager } from "../managers/ResizeManager";
@@ -387,7 +391,6 @@ export class Tthree {
      * const app = new Tthree({ container: el });
      * app.init();
      * await app.loadModel('/models/character.glb', {
-     *     fitCamera: true,
      *     onProgress: ({ stage, progress }) => console.log(stage, progress),
      * });
      * ```
@@ -401,7 +404,7 @@ export class Tthree {
             typeof options === "boolean"
                 ? { autoAddToScene: options }
                 : options;
-        const { autoAddToScene = true, fitCamera, padding } = config;
+        const { autoAddToScene = true } = config;
         const manager = this.getAssetLoadManager();
         const tracker =
             config.onProgress || config.onError
@@ -425,7 +428,7 @@ export class Tthree {
         }
         this.monitors.panel?.trackModel(result);
         this.sceneManager.noteShadowContent(result.model);
-        if (fitCamera) this.fitCameraToObject(result.model, padding);
+        this.fitLoadedModels(manager, [result], config);
         this.invalidate();
         if (config.onProgress && tracker) {
             this.afterNextRender(() => {
@@ -442,7 +445,7 @@ export class Tthree {
      * 请先调用 init()，否则 Promise 将被拒绝。部分失败不影响其余模型；成功项可按需自动入景。
      *
      * @param urls - 模型文件 URL 数组
-     * @param autoAddToScene - 是否自动添加到场景，默认 `true`
+     * @param options - 入景和取景配置，布尔值表示是否自动入景。
      * @returns 成功加载的模型结果数组
      *
      * @example
@@ -460,10 +463,15 @@ export class Tthree {
      */
     public async loadModels(
         urls: string[],
-        autoAddToScene: boolean = true,
+        options: boolean | LoadModelsOptions = true,
     ): Promise<ModelLoadResult[]> {
         this.requireInitialized();
         const manager = this.getAssetLoadManager();
+        const config =
+            typeof options === "boolean"
+                ? { autoAddToScene: options }
+                : options;
+        const { autoAddToScene = true } = config;
         const loaded = await manager.loadModels(urls, autoAddToScene);
         const results = loaded.filter(({ model }) => manager.hasModel(model));
         if (manager !== this.assetLoadManager) return [];
@@ -473,9 +481,28 @@ export class Tthree {
             this.sceneManager.noteShadowContent(
                 ...results.map((result) => result.model),
             );
+            this.fitLoadedModels(manager, results, config);
             this.invalidate();
         }
         return results;
+    }
+
+    private fitLoadedModels(
+        manager: AssetLoadManager,
+        results: ModelLoadResult[],
+        { fitCamera, padding = CAMERA_DEFAULTS.FIT_PADDING }: LoadModelsOptions,
+    ): void {
+        if (fitCamera === false) return;
+        // 以实际入景顺序为准，避免并发请求重复调整视角。
+        const first = manager.firstSceneModel();
+        const initial =
+            !this.initOptions.camera && first && results.includes(first);
+        if (!fitCamera && !initial) return;
+        this.cameraController.fitToObject(
+            results.map(({ model }) => model),
+            padding,
+        );
+        if (initial) this.cameraController.saveInitialView();
     }
 
     /**
@@ -491,7 +518,7 @@ export class Tthree {
         return this.assetLoadManager?.clearModels() ?? 0;
     }
 
-    /** 恢复初始化时的相机视角及控制器目标，保留当前容器的宽高比。 */
+    /** 恢复首批自动取景后的视角，未自动取景时恢复初始化视角。 */
     public resetCamera(): this {
         this.cameraController.resetView();
         return this.invalidate();
@@ -540,7 +567,7 @@ export class Tthree {
      * 将相机取景到指定对象，适用于单体模型预览。
      *
      * @param object - 需要完整显示的对象
-     * @param padding - 取景留白系数，默认 `1.35`
+     * @param padding - 取景留白系数，默认 `1.2`
      */
     public fitCameraToObject(
         object: Object3D,

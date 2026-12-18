@@ -174,6 +174,19 @@ export class AssetLoadManager {
         };
     }
 
+    /** 按加载完成顺序查找首个仍在场景中的模型，跳过预加载实例。 */
+    public firstSceneModel(): ModelLoadResult | undefined {
+        const scene = this.getScene();
+        if (!scene) return;
+        for (const result of this.models.values()) {
+            let node: Object3D | null = result.model;
+            while (node) {
+                if (node === scene) return result;
+                node = node.parent;
+            }
+        }
+    }
+
     public hasModel(model: Object3D): boolean {
         return this.models.has(model);
     }

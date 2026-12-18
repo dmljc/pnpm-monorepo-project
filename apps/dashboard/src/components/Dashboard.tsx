@@ -1,63 +1,33 @@
 import { Button, Flex, Progress } from "antd";
 import { useEffect, useRef, useState } from "react";
 import { Tthree } from "tthree";
+import { DEFAULT_SCENE, OPTIONS } from "./modelOptions";
 
-// 大模型开发时默认读取 public，生产环境使用 GitHub Release。
-const releaseBase =
-    import.meta.env.VITE_MODEL_RELEASE_BASE ??
-    "https://github.com/dmljc/pnpm-monorepo-project/releases/download/models-v1";
-
-function largeModelUrl(fileName: string) {
-    if (!import.meta.env.DEV)
-        return `${releaseBase.replace(/\/$/, "")}/${fileName}`;
-    return import.meta.env.VITE_USE_RELEASE_MODELS === "true"
-        ? `/release-models/${fileName}`
-        : `/${fileName}`;
-}
-
-interface ModelOption {
-    label: string;
-    url: string;
-    fitCamera?: boolean;
-}
-
-const DEFAULT_SCENE: ModelOption = { label: "park", url: "/park.glb" };
-const OPTIONS: ModelOption[] = [
-    { label: "a_jingzi", url: largeModelUrl("a_jingzi.glb") },
-    { label: "big-park", url: largeModelUrl("big-park.glb") },
-    DEFAULT_SCENE,
-    {
-        label: "bolt_action_rifle_7_62_4k",
-        url: "/bolt_action_rifle_7_62_4k.gltf/bolt_action_rifle_7_62_4k.gltf",
-        fitCamera: true,
-    },
-    {
-        label: "ship_pinnace_4k",
-        url: "/ship_pinnace_4k.gltf/ship_pinnace_4k.gltf",
-        fitCamera: true,
-    },
-];
-
+/** tthree 接入演示：切换模型、展示加载进度、挂载画布 */
 export default function Dashboard() {
     const containerRef = useRef<HTMLDivElement>(null);
     const [selection, setSelection] = useState(DEFAULT_SCENE);
+    // null 表示隐藏进度条；加载中为 0–100
     const [percent, setPercent] = useState<number | null>(0);
 
+    // 到达 100% 后稍作停留再隐藏，避免进度条一闪而过
     useEffect(() => {
         if (percent !== 100) return;
         const timer = window.setTimeout(() => setPercent(null), 200);
         return () => window.clearTimeout(timer);
     }, [percent, selection]);
 
+    // 切换场景时重建 Tthree：显式 init → 加载模型 → 卸载时 dispose
     useEffect(() => {
         const container = containerRef.current;
         if (!container) return;
 
-        const app = new Tthree({ container, performance: ['stats', 'panel'] });
+        const app = new Tthree({ container, performance: ["stats", "panel"] });
         app.init();
+
         void app.loadModel(selection.url, {
-            fitCamera: selection.fitCamera,
             onProgress: ({ progress, stage }) =>
+                // complete 时 progress 为 100；error 时直接隐藏进度条
                 setPercent(stage === "error" ? null : progress),
         });
         return () => app.dispose();
@@ -65,10 +35,12 @@ export default function Dashboard() {
 
     return (
         <>
+            {/* 全屏画布容器，供 Tthree 挂载 WebGL */}
             <div
                 ref={containerRef}
                 style={{ position: "fixed", inset: 0, overflow: "hidden" }}
             />
+            {/* 模型切换按钮 */}
             <Flex
                 component="nav"
                 wrap
@@ -86,6 +58,7 @@ export default function Dashboard() {
                     </Button>
                 ))}
             </Flex>
+            {/* 加载进度遮罩，不拦截画布交互 */}
             {percent !== null && (
                 <Flex
                     justify="center"
