@@ -35,6 +35,8 @@ export default function ModelStatus({
             ) : (
                 <Progress
                     percent={percent}
+                    // 大模型加载时进度更新密集，避免条宽动画滞后于百分比。
+                    styles={{ track: { transition: "none" } }}
                     format={(value) => `${value}%`}
                     style={{ width: 280 }}
                 />
