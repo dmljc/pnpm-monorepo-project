@@ -4,13 +4,13 @@ import { LoadingManager as ThreeLoadingManager } from "three";
  * 加载进度信息
  */
 export interface LoadingProgress {
-    /** 正在加载的资源 URL */
+    /** 资源地址，指本次进度更新对应的资源。 */
     url: string;
-    /** 已加载的资源数量 */
+    /** 已结束的资源请求数，包含失败项。 */
     loaded: number;
-    /** 总资源数量 */
+    /** 当前已登记的资源总数，发现新资源时可能增加。 */
     total: number;
-    /** 加载进度百分比 (0-100) */
+    /** 资源进度，按请求数量计算百分比（0～100），不代表已下载的字节比例。 */
     progress: number;
 }
 
@@ -18,49 +18,35 @@ export interface LoadingProgress {
  * 加载管理器配置选项
  */
 export interface LoadingManagerConfig {
-    /** 加载开始回调 */
+    /** 开始回调，一批资源开始加载时触发，提供首个资源地址和当前计数。 */
     onStart?: (url: string, loaded: number, total: number) => void;
-    /** 加载进度回调 */
+    /** 进度回调，每个资源请求结束时触发，按资源项数量计算进度。 */
     onProgress?: (progress: LoadingProgress) => void;
-    /** 加载完成回调 */
+    /** 结束回调，所有资源请求结束时触发，不代表每项都加载成功。 */
     onLoad?: () => void;
-    /** 加载错误回调 */
+    /** 失败回调，单个资源加载失败时触发，提供资源地址和错误信息。 */
     onError?: (url: string, error?: Error) => void;
-    /** URL 修改器，用于路径转换 */
+    /** 资源地址转换器，传入后使用返回的地址加载资源；未传入时保留原地址。 */
     urlModifier?: (url: string) => string;
 }
 
 /**
  * 加载管理器
  *
- * ## 使用示例
+ * @example
+ * 使用同一个加载管理器统计模型及其外部资源的请求进度。
  *
  * ```typescript
- * import { LoadingManager } from 'tthree/loaders';
+ * import { LoadingManager } from "tthree/loaders";
+ * import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
  *
- * // 创建加载管理器
- * const loadingManager = new LoadingManager({
- *   onStart: (url, loaded, total) => {
- *     console.log(`开始加载: ${url}`);
- *   },
- *   onProgress: (progress) => {
- *     console.log(`加载进度: ${progress.progress}%`);
- *     // 更新进度条
- *     updateProgressBar(progress.progress);
- *   },
- *   onLoad: () => {
- *     console.log('所有资源加载完成');
- *   },
- *   onError: (url, error) => {
- *     console.error(`加载失败: ${url}`, error);
- *   }
+ * const manager = new LoadingManager({
+ *     onProgress: ({ loaded, total }) => console.log(`${loaded}/${total}`),
+ *     onError: (url, error) => console.error(url, error),
  * });
- *
- * // 获取 Three.js LoadingManager 实例
- * const manager = loadingManager.getManager();
- *
- * // 使用 manager 加载资源
- * const loader = new GLTFLoader(manager);
+ * const loader = new GLTFLoader(manager.getManager());
+ * const gltf = await loader.loadAsync("/park.glb");
+ * console.log(gltf.scene);
  * ```
  */
 export class LoadingManager {

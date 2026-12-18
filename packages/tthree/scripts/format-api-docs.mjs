@@ -55,7 +55,7 @@ function extractDefault(description, type = "") {
             defaultValue = isBoolean ? String(state[1] === "开启") : state[1];
             text = text.replace(state[0], "");
         } else if (resource) {
-            defaultValue = resource[1];
+            defaultValue = resource[1].trim();
             text = text.replace(resource[0], "");
         }
     }
@@ -263,7 +263,9 @@ function formatPropertyTables(source) {
                     const nameCell = `${label}${badge}${anchor ? ` {#${anchor}}` : ""}`;
                     const [type, description] = cells.slice(-2);
                     const extracted = extractDefault(description, type);
-                    const def = extracted.defaultValue === "-" ? "-" : `\`${extracted.defaultValue}\``;
+                    const def = /^(true|false|\d+(?:\.\d+)?)$/.test(extracted.defaultValue)
+                        ? `\`${extracted.defaultValue}\``
+                        : extracted.defaultValue;
                     return {
                         optional,
                         row: `| ${nameCell} | ${extracted.description} | ${formatTypeCell(type)} | ${def} |`,

@@ -62,16 +62,16 @@ function releaseLoadedGltf(gltf: GLTF): void {
 }
 
 /**
- * 模型加载进度回调
+ * 模型资源加载进度，不包含网格处理和首帧绘制。
  */
 export interface ModelLoadProgress {
-    /** 正在加载的资源 URL */
+    /** 资源地址，指本次进度更新对应的资源。 */
     url: string;
-    /** 已加载的资源数量 */
+    /** 已结束的资源请求数，包含失败项。 */
     loaded: number;
-    /** 总资源数量 */
+    /** 当前已登记的资源总数，发现新资源时可能增加。 */
     total: number;
-    /** 加载进度百分比 (0-100) */
+    /** 资源进度，按请求数量计算百分比（0～100），不代表已下载的字节比例。 */
     progress: number;
 }
 
@@ -118,34 +118,24 @@ class ModelTemplate {
 /**
  * 模型加载器类：负责 GLTF/GLB 模型的加载、解析和管理
  *
- * ## 使用示例
+ * @example
+ * 独立加载器只负责加载和解析，需自行将模型加入 Three.js 场景并渲染。
  *
- * ### 基础使用（最简单）
  * ```typescript
- * import { ModelLoader } from 'tthree/loaders';
+ * import { Scene } from "three";
+ * import { ModelLoader } from "tthree/loaders";
  *
- * // 创建模型加载器
- * const modelLoader = new ModelLoader();
- *
- * // 加载模型
- * const result = await modelLoader.loadModel('/models/character.glb');
+ * const scene = new Scene();
+ * const modelLoader = new ModelLoader({
+ *     // draco: { enabled: true, decoderPath: "/draco/" },
+ *     onLoadProgress: ({ progress }) => console.log(`${progress}%`),
+ * });
+ * const result = await modelLoader.loadModel("/park.glb");
  * scene.add(result.model);
- * ```
  *
- * ### 带进度回调
- * ```typescript
- * const modelLoader = new ModelLoader({
- *   onLoadProgress: (progress) => {
- *     console.log(`加载进度: ${progress.progress}%`);
- *   }
- * });
- * ```
- *
- * ### 启用 Draco 压缩
- * ```typescript
- * const modelLoader = new ModelLoader({
- *   draco: { enabled: true, decoderPath: '/draco/' }
- * });
+ * // 不再使用模型和加载器时释放资源
+ * // result.dispose();
+ * // modelLoader.dispose();
  * ```
  */
 export class ModelLoader {
@@ -519,7 +509,7 @@ export class ModelLoader {
 export interface ModelResource {
     /** 资源完整 URL */
     url: string;
-    /** 资源类型：主文件 / 外部缓冲 / 外部贴图 */
+    /** 资源类型，`main` 表示主文件，`buffer` 表示外部缓冲，`image` 表示外部贴图。 */
     kind: "main" | "buffer" | "image";
     /** 字节数；未知时为 0 */
     bytes: number;

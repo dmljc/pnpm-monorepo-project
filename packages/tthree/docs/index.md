@@ -4,7 +4,7 @@ layout: home
 hero:
     name: "tthree"
     text: "Three.js 封装库"
-    tagline: 一个基于 TypeScript 的 Three.js 封装库，提供 3D 图形核心功能
+    tagline: 用 TypeScript 创建三维场景、加载模型并控制视角
     actions:
         - theme: brand
           text: 快速开始
@@ -14,13 +14,12 @@ hero:
           link: /api/
 
 features:
-    - title: 🎨 完整的生命周期管理
-      details: 提供完整的 Three.js 应用生命周期管理，包括场景创建、相机配置、渲染器设置和动画循环
-    - title: 🚀 开箱即用
-      details: 简单易用的 API，快速创建和管理 Three.js 应用
-    - title: 📦 TypeScript 支持
-      details: 完整的 TypeScript 类型定义，提供更好的开发体验
-    - title: 🔧 灵活配置
-      details: 支持自定义相机、渲染器和各种配置选项
+    - title: 模型加载
+      details: 加载 GLB 或 GLTF 模型，首批模型入景后自动取景。通过进度回调区分下载、处理和首帧绘制。
+    - title: 场景控制
+      details: 调用 init() 启动渲染，用 stop() 和 start() 暂停与恢复，离开页面时调用 dispose() 释放资源。
+    - title: 画质与性能
+      details: 调整像素比、抗锯齿和阴影分辨率，在画面细节与 GPU 开销之间取舍。
+    - title: TypeScript 支持
+      details: 通过类型提示查看配置项、加载进度和模型返回值，也可以接入已有的 Three.js 相机和渲染器。
 ---
-

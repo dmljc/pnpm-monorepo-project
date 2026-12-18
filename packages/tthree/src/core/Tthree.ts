@@ -25,65 +25,24 @@ import { validateOptions } from "../config/validators";
  * 负责应用的创建、初始化、渲染循环、模型加载与销毁。
  *
  * @example
- * 除 `container` 外，其余配置均可按需省略。请将模型和 Draco 解码器路径替换为实际部署地址。
+ * 在页面中准备一个有高度的 `#canvas` 容器，并将模型放在 `public/park.glb`。
  *
  * ```typescript
  * import { Tthree } from "tthree";
  *
- * const container = document.getElementById("canvas-container");
- * if (!container) throw new Error("未找到场景容器");
- *
+ * const container = document.getElementById("canvas")!;
  * const app = new Tthree({
- *     // 容器元素
  *     container,
- *
- *     // 渲染配置
- *     pixelRatio: 2,
- *     antialias: true,
- *     shadows: 4096,
- *     gtao: true,
- *     interactionCulling: true,
- *
- *     // 控制器
- *     controls: true,
- *
- *     // 环境配置
- *     environment: {
- *         enabled: true,
- *         intensity: 0.08,
- *         background: false,
- *     },
- *
- *     // 模型加载
- *     draco: {
- *         enabled: true,
- *         decoderPath: "/draco/",
- *     },
- *     mergeMeshesByMaterial: true,
- *     releaseGeometryCpu: false, // 默认保留顶点数据，支持射线拾取和上下文恢复。
- *
- *     // 调试与性能监测
- *     helpers: ["grid", "axes"],
- *     performance: ["stats", "panel"],
- *
- *     // 加载事件
- *     onLoadStart: (url) => console.log("开始加载：", url),
- *     onLoadProgress: (progress) => console.log(`加载进度：${progress.progress}%`),
- *     onLoadComplete: () => console.log("模型加载完成"),
- *     onLoadError: (url, error) => console.error("加载失败：", url, error),
- *
- *     // 页面恢复可见时同步业务状态
- *     onVisibilityResume: (signal) => {
- *         // 异步请求可传入 signal，提交结果前检查 signal.aborted。
- *     },
+ *     // environment: { url: "/sky.hdr", background: true },
+ *     // performance: ["stats", "panel"],
  * });
- *
- * // 初始化并启动渲染循环
  * app.init();
  *
- * await app.loadModel("/models/character.glb");
+ * await app.loadModel("/park.glb", {
+ *     onProgress: ({ stage, progress }) => console.log(stage, `${progress}%`),
+ * });
  *
- * // 在组件卸载或场景不再使用时调用：
+ * // 组件卸载或不再使用场景时释放资源
  * // app.dispose();
  * ```
  */
@@ -109,6 +68,7 @@ export class Tthree {
     /** 资源加载管理器实例 */
     private assetLoadManager: AssetLoadManager | undefined;
 
+    /** 性能监测管理器实例 */
     private readonly monitors = new PerformanceManager();
 
     /** Stats 性能监测实例 */
@@ -213,10 +173,12 @@ export class Tthree {
             this.cameraController.createControls(this.renderer.domElement);
         }
 
+        // 初始化相机辅助器
         if (this.scene) {
             this.cameraController.mountCameraHelper(this.scene);
         }
 
+        // 保存初始视角
         this.cameraController.saveInitialView();
 
         // 启用尺寸自适应
@@ -283,6 +245,11 @@ export class Tthree {
         return this.cameraController?.controls;
     }
 
+    /**
+     * 确保应用已初始化
+     *
+     * @returns 动画管理器实例
+     */
     private requireInitialized(): AnimationManager {
         if (!this.isInitialized || !this.animationManager) {
             throw new Error("Tthree 未初始化，请先调用 app.init()");
@@ -290,7 +257,11 @@ export class Tthree {
         return this.animationManager;
     }
 
-    /** 应用是否已初始化。stop() 不销毁场景，dispose() 后恢复为 false。 */
+    /**
+     * 应用是否已初始化
+     *
+     * @returns 是否已初始化
+     */
     public get isInitialized(): boolean {
         return this.lifecycleManager.isInitialized();
     }
@@ -335,7 +306,12 @@ export class Tthree {
         this.sceneManager.addMesh(mesh);
     }
 
-    /** 移除 addMesh 添加的网格。几何、材质和纹理由调用方管理，可重新添加。 */
+    /**
+     * 移除 addMesh 添加的网格
+     *
+     * @param mesh - 要移除的网格
+     * @returns 是否移除成功
+     */
     public removeMesh(mesh: Mesh): boolean {
         if (!this.scene || mesh.parent !== this.scene) return false;
         this.sceneManager.removeMesh(mesh);
@@ -346,7 +322,8 @@ export class Tthree {
     /**
      * 获取容器尺寸
      *
-     * @returns 容器宽度和高度
+     * @returns 容器宽度
+     * @returns 容器高度
      */
     public getContainerSize(): { width: number; height: number } {
         if (this.resizeManager) {
@@ -488,6 +465,13 @@ export class Tthree {
         return results;
     }
 
+    /**
+     * 适配加载的模型
+     *
+     * @param manager - 资源加载管理器
+     * @param results - 加载的模型结果
+     * @param options - 加载模型选项
+     */
     private fitLoadedModels(
         manager: AssetLoadManager,
         results: ModelLoadResult[],
@@ -509,29 +493,49 @@ export class Tthree {
     /**
      * 移除本应用加载的实例，接受加载结果或其 model 根节点。重复移除返回 false。
      * 同一 URL 的最后一个实例移除后释放模板缓存，不影响其他实例。
+     *
+     * @param target - 要移除的模型
+     * @returns 是否移除成功
      */
     public removeModel(target: ModelLoadResult | Object3D): boolean {
         return this.assetLoadManager?.removeModel(target) ?? false;
     }
 
-    /** 清理当前场景内已加载的模型，返回移除数量。保留自定义网格和未入景的预加载实例，不取消在途请求。 */
+    /**
+     * 清理当前场景内已加载的模型，返回移除数量。保留自定义网格和未入景的预加载实例，不取消在途请求。
+     *
+     * @returns 移除数量
+     */
     public clearModels(): number {
         return this.assetLoadManager?.clearModels() ?? 0;
     }
 
-    /** 恢复首批自动取景后的视角，未自动取景时恢复初始化视角。 */
+    /**
+     * 恢复首批自动取景后的视角，未自动取景时恢复初始化视角。
+     *
+     * @returns this，支持链式调用
+     */
     public resetCamera(): this {
         this.cameraController.resetView();
         return this.invalidate();
     }
 
-    /** 在 stop() 后恢复绘制，保留场景和帧回调。首次启动请调用 init()。 */
+    /**
+     * 在 stop() 后恢复绘制，保留场景和帧回调。首次启动请调用 init()。
+     *
+     * @returns this，支持链式调用
+     */
     public start(): this {
         this.requireInitialized().start();
         return this;
     }
 
-    /** 设置固定渲染像素比并请求重绘，无需重建场景。 */
+    /**
+     * 设置固定渲染像素比并请求重绘，无需重建场景。
+     *
+     * @param pixelRatio - 渲染像素比
+     * @returns this，支持链式调用
+     */
     public setPixelRatio(pixelRatio: number): this {
         this.renderEngine.setPixelRatio(pixelRatio);
         return this.invalidate();
@@ -541,13 +545,20 @@ export class Tthree {
      * 请求重绘，在下一次场景及后处理绘制提交后回调一次。销毁时取消。
      *
      * 请先调用 init()，未初始化时抛出错误。暂停期间注册的回调将在恢复绘制后执行。
+     *
+     * @param callback - 回调函数
+     * @returns this，支持链式调用
      */
     public afterNextRender(callback: () => void): this {
         this.requireInitialized().afterNextRender(callback);
         return this;
     }
 
-    /** 直接修改模型、轨迹或告警材质后请求重绘。同一帧内多次调用只绘制一次。 */
+    /**
+     * 直接修改模型、轨迹或告警材质后请求重绘。同一帧内多次调用只绘制一次。
+     *
+     * @returns this，支持链式调用
+     */
     public invalidate(): this {
         this.animationManager?.invalidate();
         return this;
@@ -556,6 +567,8 @@ export class Tthree {
     /**
      * 请求下一帧重算阴影贴图并重绘。
      * 静态场景加载后会自动冻结；小车移动、设备位姿变化时再调用。
+     *
+     * @returns this，支持链式调用
      */
     public updateShadows(): this {
         if (this.sceneManager.updateShadows()) {
@@ -569,6 +582,7 @@ export class Tthree {
      *
      * @param object - 需要完整显示的对象
      * @param padding - 取景留白系数，默认 `1.2`
+     * @returns this，支持链式调用
      */
     public fitCameraToObject(
         object: Object3D,
@@ -644,6 +658,8 @@ export class Tthree {
 
     /**
      * 释放应用占用的所有资源
+     *
+     * @returns void
      */
     public dispose(): void {
         this.lifecycleManager.setInitialized(false);

@@ -13,11 +13,11 @@ import { CAMERA_DEFAULTS, CONTROLS_DEFAULTS } from "../config/defaults";
  * 相机控制器配置
  */
 export interface CameraControllerConfig {
-    /** 容器尺寸 */
+    /** 画布容器尺寸，宽度和高度以 CSS 像素为单位，用于计算相机宽高比。 */
     containerSize: { width: number; height: number };
-    /** 是否启用控制器，默认 `true` */
+    /** 轨道控制器，开启后可旋转、缩放和平移视角；关闭后不响应这些操作，默认 `true`。 */
     controls?: boolean;
-    /** 是否显示主相机 Helper，默认 `false` */
+    /** 相机辅助线，开启后可查看相机视锥；关闭后不显示辅助线，默认 `false`。 */
     showCameraHelper?: boolean;
 }
 

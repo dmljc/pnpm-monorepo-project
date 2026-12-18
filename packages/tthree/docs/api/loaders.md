@@ -12,32 +12,19 @@
 
 #### 代码演示
 
+使用同一个加载管理器统计模型及其外部资源的请求进度。
+
 ```typescript
 import { LoadingManager } from "tthree/loaders";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
-// 创建加载管理器
-const loadingManager = new LoadingManager({
-    onStart: (url, loaded, total) => {
-        console.log(`开始加载: ${url}`);
-    },
-    onProgress: (progress) => {
-        console.log(`加载进度: ${progress.progress}%`);
-        // 更新进度条
-        updateProgressBar(progress.progress);
-    },
-    onLoad: () => {
-        console.log("所有资源加载完成");
-    },
-    onError: (url, error) => {
-        console.error(`加载失败: ${url}`, error);
-    },
+const manager = new LoadingManager({
+    onProgress: ({ loaded, total }) => console.log(`${loaded}/${total}`),
+    onError: (url, error) => console.error(url, error),
 });
-
-// 获取 Three.js LoadingManager 实例
-const manager = loadingManager.getManager();
-
-// 使用 manager 加载资源
-const loader = new GLTFLoader(manager);
+const loader = new GLTFLoader(manager.getManager());
+const gltf = await loader.loadAsync("/park.glb");
+console.log(gltf.scene);
 ```
 
 #### 方法
@@ -63,35 +50,23 @@ const loader = new GLTFLoader(manager);
 
 #### 代码演示
 
-### 基础使用（最简单）
+独立加载器只负责加载和解析，需自行将模型加入 Three.js 场景并渲染。
 
 ```typescript
+import { Scene } from "three";
 import { ModelLoader } from "tthree/loaders";
 
-// 创建模型加载器
-const modelLoader = new ModelLoader();
-
-// 加载模型
-const result = await modelLoader.loadModel("/models/character.glb");
+const scene = new Scene();
+const modelLoader = new ModelLoader({
+    // draco: { enabled: true, decoderPath: "/draco/" },
+    onLoadProgress: ({ progress }) => console.log(`${progress}%`),
+});
+const result = await modelLoader.loadModel("/park.glb");
 scene.add(result.model);
-```
 
-### 带进度回调
-
-```typescript
-const modelLoader = new ModelLoader({
-    onLoadProgress: (progress) => {
-        console.log(`加载进度: ${progress.progress}%`);
-    },
-});
-```
-
-### 启用 Draco 压缩
-
-```typescript
-const modelLoader = new ModelLoader({
-    draco: { enabled: true, decoderPath: "/draco/" },
-});
+// 不再使用模型和加载器时释放资源
+// result.dispose();
+// modelLoader.dispose();
 ```
 
 #### 方法
@@ -141,12 +116,12 @@ results.forEach((result) => scene.add(result.model));
 
 #### 属性
 
-| 参数                          | 说明                   | 类型     | 默认值 |
-| ----------------------------- | ---------------------- | -------- | ------ |
-| url {#property-url}           | 正在加载的资源 URL     | `string` | -      |
-| loaded {#property-loaded}     | 已加载的资源数量       | `number` | -      |
-| total {#property-total}       | 总资源数量             | `number` | -      |
-| progress {#property-progress} | 加载进度百分比 (0-100) | `number` | -      |
+| 参数                          | 说明                                                               | 类型     | 默认值 |
+| ----------------------------- | ------------------------------------------------------------------ | -------- | ------ |
+| url {#property-url}           | 资源地址，指本次进度更新对应的资源。                               | `string` | -      |
+| loaded {#property-loaded}     | 已结束的资源请求数，包含失败项。                                   | `number` | -      |
+| total {#property-total}       | 当前已登记的资源总数，发现新资源时可能增加。                       | `number` | -      |
+| progress {#property-progress} | 资源进度，按请求数量计算百分比（0～100），不代表已下载的字节比例。 | `number` | -      |
 
 ---
 
@@ -156,28 +131,28 @@ results.forEach((result) => scene.add(result.model));
 
 #### 属性
 
-| 参数                                | 说明                     | 类型                                                        | 默认值 |
-| ----------------------------------- | ------------------------ | ----------------------------------------------------------- | ------ |
-| onStart {#property-onstart}         | 加载开始回调             | `(url: string, loaded: number, total: number) => void`      | -      |
-| onProgress {#property-onprogress}   | 加载进度回调             | `(progress: `[LoadingProgress](#loadingprogress)`) => void` | -      |
-| onLoad {#property-onload}           | 加载完成回调             | `() => void`                                                | -      |
-| onError {#property-onerror}         | 加载错误回调             | `(url: string, error?: Error) => void`                      | -      |
-| urlModifier {#property-urlmodifier} | URL 修改器，用于路径转换 | `(url: string) => string`                                   | -      |
+| 参数                                | 说明                                                               | 类型                                                        | 默认值 |
+| ----------------------------------- | ------------------------------------------------------------------ | ----------------------------------------------------------- | ------ |
+| onStart {#property-onstart}         | 开始回调，一批资源开始加载时触发，提供首个资源地址和当前计数。     | `(url: string, loaded: number, total: number) => void`      | -      |
+| onProgress {#property-onprogress}   | 进度回调，每个资源请求结束时触发，按资源项数量计算进度。           | `(progress: `[LoadingProgress](#loadingprogress)`) => void` | -      |
+| onLoad {#property-onload}           | 结束回调，所有资源请求结束时触发，不代表每项都加载成功。           | `() => void`                                                | -      |
+| onError {#property-onerror}         | 失败回调，单个资源加载失败时触发，提供资源地址和错误信息。         | `(url: string, error?: Error) => void`                      | -      |
+| urlModifier {#property-urlmodifier} | 资源地址转换器，传入后使用返回的地址加载资源；未传入时保留原地址。 | `(url: string) => string`                                   | -      |
 
 ---
 
 ### ModelLoadProgress {#modelloadprogress}
 
-模型加载进度回调
+模型资源加载进度，不包含网格处理和首帧绘制。
 
 #### 属性
 
-| 参数                            | 说明                   | 类型     | 默认值 |
-| ------------------------------- | ---------------------- | -------- | ------ |
-| url {#property-url-1}           | 正在加载的资源 URL     | `string` | -      |
-| loaded {#property-loaded-1}     | 已加载的资源数量       | `number` | -      |
-| total {#property-total-1}       | 总资源数量             | `number` | -      |
-| progress {#property-progress-1} | 加载进度百分比 (0-100) | `number` | -      |
+| 参数                            | 说明                                                               | 类型     | 默认值 |
+| ------------------------------- | ------------------------------------------------------------------ | -------- | ------ |
+| url {#property-url-1}           | 资源地址，指本次进度更新对应的资源。                               | `string` | -      |
+| loaded {#property-loaded-1}     | 已结束的资源请求数，包含失败项。                                   | `number` | -      |
+| total {#property-total-1}       | 当前已登记的资源总数，发现新资源时可能增加。                       | `number` | -      |
+| progress {#property-progress-1} | 资源进度，按请求数量计算百分比（0～100），不代表已下载的字节比例。 | `number` | -      |
 
 ---
 
@@ -207,11 +182,11 @@ results.forEach((result) => scene.add(result.model));
 
 #### 属性
 
-| 参数                      | 说明                                   | 类型                            | 默认值 |
-| ------------------------- | -------------------------------------- | ------------------------------- | ------ |
-| url {#property-url-3}     | 资源完整 URL                           | `string`                        | -      |
-| kind {#property-kind}     | 资源类型：主文件 / 外部缓冲 / 外部贴图 | `"main" ｜ "buffer" ｜ "image"` | -      |
-| bytes {#property-bytes-1} | 字节数；未知时为 0                     | `number`                        | -      |
+| 参数                      | 说明                                                                       | 类型                            | 默认值 |
+| ------------------------- | -------------------------------------------------------------------------- | ------------------------------- | ------ |
+| url {#property-url-3}     | 资源完整 URL                                                               | `string`                        | -      |
+| kind {#property-kind}     | 资源类型，`main` 表示主文件，`buffer` 表示外部缓冲，`image` 表示外部贴图。 | `"main" ｜ "buffer" ｜ "image"` | -      |
+| bytes {#property-bytes-1} | 字节数；未知时为 0                                                         | `number`                        | -      |
 
 ## 类型
 
