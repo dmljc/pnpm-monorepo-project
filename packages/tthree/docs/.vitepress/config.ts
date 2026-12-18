@@ -2,59 +2,35 @@ import { defineConfig } from "vitepress";
 
 export default defineConfig({
     title: "Tthree",
-    description:
-        "A TypeScript-based Three.js wrapper library providing core functionality for 3D graphics",
+    description: "通过 Tthree 实例管理 Three.js 场景、模型、相机和渲染循环。",
     lang: "zh-CN",
 
     themeConfig: {
         nav: [
             { text: "首页", link: "/" },
-            { text: "快速开始", link: "/guide/getting-started" },
-            { text: "API 文档", link: "/api/" },
-            { text: "文档编写", link: "/TYPEDOC-TAGS-REFERENCE" },
+            { text: "使用指南", link: "/guide/getting-started" },
+            { text: "API 参考", link: "/api/" },
         ],
-
         sidebar: {
-            "/api/": [
-                {
-                    text: "API 文档",
-                    items: [
-                        { text: "内核", link: "/api/" },
-                        { text: "加载器", link: "/api/loaders" },
-                    ],
-                    collapsed: false,
-                },
-            ],
-            "/api": [
-                {
-                    text: "API 文档",
-                    items: [
-                        { text: "内核", link: "/api/" },
-                        { text: "加载器", link: "/api/loaders" },
-                    ],
-                    collapsed: false,
-                },
-            ],
             "/guide/": [
-                {
-                    text: "指南",
-                    collapsed: true,
-                    items: [
-                        { text: "快速开始", link: "/guide/getting-started" },
-                    ],
-                },
+                    {
+                        text: "使用指南",
+                        items: [
+                            { text: "快速开始", link: "/guide/getting-started" },
+                            { text: "模型加载与切换", link: "/guide/models" },
+                            { text: "画质与性能", link: "/guide/performance" },
+                        ],
+                    },
             ],
-            "/": [
-                {
-                    text: "文档编写",
-                    collapsed: true,
-                    items: [
-                        {
-                            text: "TypeDoc 标签参考",
-                            link: "/TYPEDOC-TAGS-REFERENCE",
-                        },
-                    ],
-                },
+            "/api/": [
+                    {
+                        text: "API 参考",
+                        items: [
+                            { text: "Tthree", link: "/api/" },
+                            { text: "构造配置", link: "/api/config" },
+                            { text: "类型参考", link: "/api/types" },
+                        ],
+                    },
             ],
         },
 

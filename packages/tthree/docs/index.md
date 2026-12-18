@@ -10,7 +10,7 @@ hero:
           text: 快速开始
           link: /guide/getting-started
         - theme: alt
-          text: API 文档
+          text: API 参考
           link: /api/
 
 features:

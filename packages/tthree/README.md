@@ -199,7 +199,7 @@ pnpm -F tthree check:package  # 构建并验证实际 npm 压缩包，不发布
 
 ## 文档编写与生成规范
 
-Tthree 的手写指南和自动生成的 API 文档统一采用 Ant Design 风格：先用示例说明用法，再用紧凑表格提供查询。新增页面或调整生成规则时，以[快速开始](docs/guide/getting-started.md)、[内核 API](docs/api/index.md) 和[加载器 API](docs/api/loaders.md) 为参考。
+Tthree 的手写指南和自动生成的 API 文档统一采用 Ant Design 风格：先用示例说明用法，再用紧凑表格提供查询。使用指南按任务组织，API 参考只展示 [Tthree 公开成员](docs/api/index.md)、[构造配置](docs/api/config.md) 和[关联类型](docs/api/types.md)。独立加载器不列入应用指南。维护者请参阅 [TypeDoc 标签参考](TYPEDOC-TAGS-REFERENCE.md)。
 
 ### 页面结构与示例
 
@@ -238,7 +238,7 @@ pnpm run docs:dev    # 重新生成 API 并启动本地预览
 pnpm run docs:build  # 重新生成 API 并构建文档站点
 ```
 
-`docs` 依次运行 [TypeDoc](typedoc.json)、[API 格式化脚本](scripts/format-api-docs.mjs) 和 Prettier。**不要直接修改 `docs/api/` 下的生成文件**，重新生成会覆盖这些改动。内容问题修改源码注释，表格结构或转义问题修改格式化脚本，视觉问题修改共享主题。
+`docs` 依次运行 [TypeDoc](typedoc.json)、[API 格式化脚本](scripts/format-api-docs.mjs) 和 Prettier。**不要直接修改 `docs/api/` 下的生成文件**，重新生成会覆盖这些改动。TypeDoc 的原始模块文档输出到 `node_modules/.cache/tthree-api`，不进入站点搜索。新增公开方法时同步更新脚本中的 `methodGroups`。内容问题修改源码注释，表格结构或转义问题修改格式化脚本，视觉问题修改共享主题。
 
 提交前运行 `pnpm run docs:build`，检查生成差异，并在手机、平板和桌面宽度下预览指南及 API 页，确认目录锚点和类型链接可用、表格列对齐、代码块和长类型不会撑宽页面。
 

@@ -4,7 +4,7 @@
     "entryPoints": ["src/index.ts", "src/loaders/index.ts"],
     "tsconfig": "./tsconfig.json",
     "plugin": ["typedoc-plugin-markdown"],
-    "out": "./docs/api",
+    "out": "./node_modules/.cache/tthree-api",
     "cleanOutputDir": false,
     "readme": "none",
     "hideBreadcrumbs": true,

@@ -1,18 +1,10 @@
-[**Tthree**](README.md)
-
----
-
-# API
-
-## 类
-
-### Tthree {#tthree}
+# Tthree
 
 Three.js 应用入口
 
 负责应用的创建、初始化、渲染循环、模型加载与销毁。
 
-#### 代码演示
+## 基本使用
 
 在页面中准备一个有高度的 `#canvas` 容器，并将模型放在 `public/park.glb`。
 
@@ -35,50 +27,47 @@ await app.loadModel("/park.glb", {
 // app.dispose();
 ```
 
-#### 方法
+## 构造函数
 
-| 名称                                     | 说明                                                                                                                                                                                          | 参数                                                                                    | 返回值                                                             |
-| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| init {#init}                             | 初始化应用。请在容器挂载后主动调用，创建场景、相机、渲染器与控制器并启动渲染循环。重复调用不会重新初始化；暂停后请用 start() 恢复。初始化失败会释放资源并抛出原始错误，销毁后不能再次初始化。 | -                                                                                       | `this`                                                             |
-| getIsRunning {#getisrunning}             | 获取应用运行状态                                                                                                                                                                              | -                                                                                       | `boolean`                                                          |
-| getContainer {#getcontainer}             | 获取容器元素                                                                                                                                                                                  | -                                                                                       | `HTMLElement`                                                      |
-| addMesh {#addmesh}                       | 向场景添加网格对象，几何体、材质和纹理由调用方管理。使用前请先调用 [Tthree.init](#init)。                                                                                                     | `mesh: Mesh`                                                                            | `void`                                                             |
-| removeMesh {#removemesh}                 | 移除 addMesh 添加的网格                                                                                                                                                                       | `mesh: Mesh`                                                                            | `boolean`                                                          |
-| getContainerSize {#getcontainersize}     | 获取容器尺寸                                                                                                                                                                                  | -                                                                                       | `object`                                                           |
-| loadModel {#loadmodel}                   | 加载 GLTF/GLB 模型。请先调用 init()，否则 Promise 将被拒绝。模型加载失败时返回 null。                                                                                                         | `url: string, options?: boolean ｜ `[LoadModelOptions](#loadmodeloptions)               | `Promise<`[ModelLoadResult](loaders.md#modelloadresult)` ｜ null>` |
-| switchModel {#switchmodel}               | 替换已入景的模型，保留渲染器和业务网格。连续切换时仅最新请求入景。                                                                                                                            | `url: string, options?: `[SwitchModelOptions](#switchmodeloptions)                      | `Promise<`[ModelLoadResult](loaders.md#modelloadresult)` ｜ null>` |
-| loadModels {#loadmodels}                 | 批量加载多个模型。请先调用 init()，否则 Promise 将被拒绝。部分失败不影响其余模型；成功项可按需自动入景。                                                                                      | `urls: string[], options?: boolean ｜ `[LoadModelsOptions](#loadmodelsoptions)          | `Promise<`[ModelLoadResult](loaders.md#modelloadresult)`[]>`       |
-| removeModel {#removemodel}               | 移除本应用加载的实例，接受加载结果或其 model 根节点。重复移除返回 false。 同一 URL 的最后一个实例移除后释放模板缓存，不影响其他实例。                                                         | `target: `[ModelLoadResult](loaders.md#modelloadresult)` ｜ Object3D<Object3DEventMap>` | `boolean`                                                          |
-| clearModels {#clearmodels}               | 清理当前场景内已加载的模型，返回移除数量。保留自定义网格和未入景的预加载实例，不取消在途请求。                                                                                                | -                                                                                       | `number`                                                           |
-| resetCamera {#resetcamera}               | 恢复首批自动取景后的视角，未自动取景时恢复初始化视角。                                                                                                                                        | -                                                                                       | `this`                                                             |
-| start {#start}                           | 在 stop() 后恢复绘制，保留场景和帧回调。首次启动请调用 init()。                                                                                                                               | -                                                                                       | `this`                                                             |
-| setPixelRatio {#setpixelratio}           | 设置固定渲染像素比并请求重绘，无需重建场景。                                                                                                                                                  | `pixelRatio: number`                                                                    | `this`                                                             |
-| afterNextRender {#afternextrender}       | 请求重绘，在下一次场景及后处理绘制提交后回调一次。销毁时取消。请先调用 init()，未初始化时抛出错误。暂停期间注册的回调将在恢复绘制后执行。                                                     | `callback: () => void`                                                                  | `this`                                                             |
-| invalidate {#invalidate}                 | 直接修改模型、轨迹或告警材质后请求重绘。同一帧内多次调用只绘制一次。                                                                                                                          | -                                                                                       | `this`                                                             |
-| updateShadows {#updateshadows}           | 请求下一帧重算阴影贴图并重绘。 静态场景加载后会自动冻结；小车移动、设备位姿变化时再调用。                                                                                                     | -                                                                                       | `this`                                                             |
-| fitCameraToObject {#fitcameratoobject}   | 将相机取景到指定对象，适用于单体模型预览。                                                                                                                                                    | `object: Object3D, padding?: number`                                                    | `this`                                                             |
-| addFrameUpdater {#addframeupdater}       | 注册帧更新回调。请先调用 init()，未初始化时抛出错误。动画结束后应移除回调；画面未变时可返回 false 跳过绘制。                                                                                  | `updater: (dt: number, t: number) => unknown`                                           | `this`                                                             |
-| addDisposer {#adddisposer}               | 注册销毁时执行的清理函数，用于挂接扩展模块的释放逻辑                                                                                                                                          | `disposer: () => void`                                                                  | `this`                                                             |
-| removeFrameUpdater {#removeframeupdater} | 移除帧更新回调                                                                                                                                                                                | `updater: (dt: number, t: number) => void`                                              | `this`                                                             |
-| clearFrameUpdaters {#clearframeupdaters} | 清空所有帧更新回调                                                                                                                                                                            | -                                                                                       | `this`                                                             |
-| stop {#stop}                             | 停止应用和动画循环                                                                                                                                                                            | -                                                                                       | `this`                                                             |
-| dispose {#dispose}                       | 停止渲染并释放应用资源，重复调用无效。自定义网格仅移出场景，销毁后请创建新实例。                                                                                                              | -                                                                                       | `void`                                                             |
+| 名称                               | 说明                                                                | 参数                                             | 返回值            |
+| ---------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------ | ----------------- |
+| <a id="constructor"></a>new Tthree | 创建 Tthree 实例。构造函数不启动渲染，容器挂载后请显式调用 init()。 | `config: `[TthreeConfig](config.md#tthreeconfig) | [Tthree](#tthree) |
 
-##### 代码演示
+## 实例属性
 
-###### addMesh
+| 名称                                    | 说明                                     | 类型                                   |
+| --------------------------------------- | ---------------------------------------- | -------------------------------------- |
+| <a id="stats"></a>stats                 | Stats 性能监测实例                       | `Stats ｜ undefined`                   |
+| <a id="scene"></a>scene                 | 场景实例                                 | `Scene<Object3DEventMap> ｜ undefined` |
+| <a id="camera"></a>camera               | 透视相机实例                             | `PerspectiveCamera ｜ undefined`       |
+| <a id="renderer"></a>renderer           | WebGL 渲染器实例                         | `WebGLRenderer ｜ undefined`           |
+| <a id="controls"></a>controls           | 轨道控制器实例                           | `OrbitControls<Camera> ｜ undefined`   |
+| <a id="isinitialized"></a>isInitialized | 应用是否已完成初始化                     | `boolean`                              |
+| <a id="isdisposed"></a>isDisposed       | 是否已进入或完成销毁；销毁后需创建新实例 | `boolean`                              |
 
-```typescript
-const app = new Tthree({
-    container: el,
-});
-app.init();
+## 生命周期
 
-// 添加网格
-app.addMesh(mesh);
-```
+| 名称                                  | 说明                                                                                                                                                                                          | 参数 | 返回值    |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | --------- |
+| <a id="init"></a>init                 | 初始化应用。请在容器挂载后主动调用，创建场景、相机、渲染器与控制器并启动渲染循环。重复调用不会重新初始化；暂停后请用 start() 恢复。初始化失败会释放资源并抛出原始错误，销毁后不能再次初始化。 | -    | `this`    |
+| <a id="start"></a>start               | 在 stop() 后恢复绘制，保留场景和帧回调。首次启动请调用 init()。                                                                                                                               | -    | `this`    |
+| <a id="stop"></a>stop                 | 停止应用和动画循环                                                                                                                                                                            | -    | `this`    |
+| <a id="getisrunning"></a>getIsRunning | 获取应用运行状态                                                                                                                                                                              | -    | `boolean` |
+| <a id="dispose"></a>dispose           | 停止渲染并释放应用资源，重复调用无效。自定义网格仅移出场景，销毁后请创建新实例。                                                                                                              | -    | `void`    |
 
-###### loadModel
+## 模型管理
+
+| 名称                                | 说明                                                                                                                                  | 参数                                                                                   | 返回值                                                           |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| <a id="loadmodel"></a>loadModel     | 加载 GLTF/GLB 模型。请先调用 init()，否则 Promise 将被拒绝。模型加载失败时返回 null。                                                 | `url: string, options?: boolean ｜ `[LoadModelOptions](types.md#loadmodeloptions)      | `Promise<`[ModelLoadResult](types.md#modelloadresult)` ｜ null>` |
+| <a id="loadmodels"></a>loadModels   | 批量加载多个模型。请先调用 init()，否则 Promise 将被拒绝。部分失败不影响其余模型；成功项可按需自动入景。                              | `urls: string[], options?: boolean ｜ `[LoadModelsOptions](types.md#loadmodelsoptions) | `Promise<`[ModelLoadResult](types.md#modelloadresult)`[]>`       |
+| <a id="switchmodel"></a>switchModel | 替换已入景的模型，保留渲染器和业务网格。连续切换时仅最新请求入景。                                                                    | `url: string, options?: `[SwitchModelOptions](types.md#switchmodeloptions)             | `Promise<`[ModelLoadResult](types.md#modelloadresult)` ｜ null>` |
+| <a id="removemodel"></a>removeModel | 移除本应用加载的实例，接受加载结果或其 model 根节点。重复移除返回 false。 同一 URL 的最后一个实例移除后释放模板缓存，不影响其他实例。 | `target: `[ModelLoadResult](types.md#modelloadresult)` ｜ Object3D<Object3DEventMap>`  | `boolean`                                                        |
+| <a id="clearmodels"></a>clearModels | 清理当前场景内已加载的模型，返回移除数量。保留自定义网格和未入景的预加载实例，不取消在途请求。                                        | -                                                                                      | `number`                                                         |
+
+### 代码演示
+
+#### loadModel
 
 ```typescript
 const app = new Tthree({ container: el });
@@ -88,7 +77,7 @@ await app.loadModel("/models/character.glb", {
 });
 ```
 
-###### loadModels
+#### loadModels
 
 ```typescript
 const app = new Tthree({ container: el });
@@ -102,191 +91,50 @@ await app.loadModels([
 ]);
 ```
 
-#### 访问器
+## 场景管理
 
-| 名称                           | 说明                                     | 类型                                   |
-| ------------------------------ | ---------------------------------------- | -------------------------------------- |
-| stats {#stats}                 | Stats 性能监测实例                       | `Stats ｜ undefined`                   |
-| scene {#scene}                 | 场景实例                                 | `Scene<Object3DEventMap> ｜ undefined` |
-| camera {#camera}               | 透视相机实例                             | `PerspectiveCamera ｜ undefined`       |
-| renderer {#renderer}           | WebGL 渲染器实例                         | `WebGLRenderer ｜ undefined`           |
-| controls {#controls}           | 轨道控制器实例                           | `OrbitControls<Camera> ｜ undefined`   |
-| isInitialized {#isinitialized} | 应用是否已完成初始化                     | `boolean`                              |
-| isDisposed {#isdisposed}       | 是否已进入或完成销毁；销毁后需创建新实例 | `boolean`                              |
+| 名称                                          | 说明                                                                                      | 参数         | 返回值        |
+| --------------------------------------------- | ----------------------------------------------------------------------------------------- | ------------ | ------------- |
+| <a id="addmesh"></a>addMesh                   | 向场景添加网格对象，几何体、材质和纹理由调用方管理。使用前请先调用 [Tthree.init](#init)。 | `mesh: Mesh` | `void`        |
+| <a id="removemesh"></a>removeMesh             | 移除 addMesh 添加的网格                                                                   | `mesh: Mesh` | `boolean`     |
+| <a id="getcontainer"></a>getContainer         | 获取容器元素                                                                              | -            | `HTMLElement` |
+| <a id="getcontainersize"></a>getContainerSize | 获取容器尺寸                                                                              | -            | `object`      |
 
-#### 构造函数
+### 代码演示
 
-| 名称                      | 说明                                                                | 参数                                    | 返回值            |
-| ------------------------- | ------------------------------------------------------------------- | --------------------------------------- | ----------------- |
-| new Tthree {#constructor} | 创建 Tthree 实例。构造函数不启动渲染，容器挂载后请显式调用 init()。 | `config: `[TthreeConfig](#tthreeconfig) | [Tthree](#tthree) |
+#### addMesh
 
-## 配置项
+```typescript
+const app = new Tthree({
+    container: el,
+});
+app.init();
 
-### DracoConfig {#dracoconfig}
+// 添加网格
+app.addMesh(mesh);
+```
 
-#### 属性
+## 相机控制
 
-| 参数                                | 说明                                                          | 类型      | 默认值     |
-| ----------------------------------- | ------------------------------------------------------------- | --------- | ---------- |
-| enabled {#property-enabled}         | Draco 解码，开启后可加载 Draco 压缩模型；关闭后不加载解码器。 | `boolean` | `false`    |
-| decoderPath {#property-decoderpath} | 解码器目录，指定本地路径可避免访问外部服务，路径以 `/` 结尾。 | `string`  | Google CDN |
+| 名称                                            | 说明                                                   | 参数                                 | 返回值 |
+| ----------------------------------------------- | ------------------------------------------------------ | ------------------------------------ | ------ |
+| <a id="fitcameratoobject"></a>fitCameraToObject | 将相机取景到指定对象，适用于单体模型预览。             | `object: Object3D, padding?: number` | `this` |
+| <a id="resetcamera"></a>resetCamera             | 恢复首批自动取景后的视角，未自动取景时恢复初始化视角。 | -                                    | `this` |
 
----
+## 渲染控制
 
-### EnvironmentConfig {#environmentconfig}
+| 名称                                        | 说明                                                                                                                                      | 参数                   | 返回值 |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- | ------ |
+| <a id="invalidate"></a>invalidate           | 直接修改模型、轨迹或告警材质后请求重绘。同一帧内多次调用只绘制一次。                                                                      | -                      | `this` |
+| <a id="afternextrender"></a>afterNextRender | 请求重绘，在下一次场景及后处理绘制提交后回调一次。销毁时取消。请先调用 init()，未初始化时抛出错误。暂停期间注册的回调将在恢复绘制后执行。 | `callback: () => void` | `this` |
+| <a id="updateshadows"></a>updateShadows     | 请求下一帧重算阴影贴图并重绘。 静态场景加载后会自动冻结；小车移动、设备位姿变化时再调用。                                                 | -                      | `this` |
+| <a id="setpixelratio"></a>setPixelRatio     | 设置固定渲染像素比并请求重绘，无需重建场景。                                                                                              | `pixelRatio: number`   | `this` |
 
-#### 属性
+## 动画与扩展
 
-| 参数                              | 说明                                                                       | 类型      | 默认值   |
-| --------------------------------- | -------------------------------------------------------------------------- | --------- | -------- |
-| enabled {#property-enabled-1}     | HDR 环境光照，开启后加载贴图用于照明和反射；关闭后跳过加载。               | `boolean` | `true`   |
-| url {#property-url}               | HDR 贴图地址，传入自定义地址可替换内置环境。                               | `string`  | 内置天空 |
-| intensity {#property-intensity}   | 环境光照强度，调高后环境光更亮；调低后环境光更暗。                         | `number`  | `0.08`   |
-| background {#property-background} | HDR 背景，开启后同时显示环境贴图；关闭后保留场景原有背景，不影响环境光照。 | `boolean` | `false`  |
-
----
-
-### LoadProgress {#loadprogress}
-
-#### 属性
-
-| 参数                                     | 说明                                                           | 类型                    | 默认值 |
-| ---------------------------------------- | -------------------------------------------------------------- | ----------------------- | ------ |
-| url {#property-url-1}                    | 模型地址，用于区分并发加载的请求。                             | `string`                | -      |
-| stage {#property-stage}                  | 当前阶段，`complete` 表示加载完成，`error` 表示失败。          | [LoadStage](#loadstage) | -      |
-| progress {#property-progress}            | 整体进度，按阶段加权计算百分比（0～100），不代表剩余时间。     | `number`                | -      |
-| stageProgress? {#property-stageprogress} | 阶段进度，可测量时提供当前阶段的百分比，下载阶段仅统计主文件。 | `number`                | -      |
-| error? {#property-error}                 | 错误详情，仅在加载失败时提供。                                 | `Error`                 | -      |
-
----
-
-### LoadModelOptions {#loadmodeloptions}
-
-#### 属性
-
-| 参数                                      | 说明                                                                                                     | 类型                                               | 默认值 |
-| ----------------------------------------- | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------- | ------ |
-| autoAddToScene {#property-autoaddtoscene} | 自动入景，开启后将模型加入场景；关闭后仅预加载，不调整相机。                                             | `boolean`                                          | `true` |
-| fitCamera {#property-fitcamera}           | 自动取景，开启后对本次入景的模型取景；关闭后保留当前视角。未指定时，仅内置相机在首批模型入景时自动取景。 | `boolean`                                          | -      |
-| padding {#property-padding}               | 取景留白系数，调高后模型周围留白更多；调低后模型占画面的比例更大。小于 `1` 时按 `1` 计算。               | `number`                                           | `1.2`  |
-| onProgress {#property-onprogress}         | 单次加载进度回调，自动入景时在首帧绘制提交后报告 `complete`；仅预加载时在实例就绪后报告 `complete`。     | `(event: `[LoadProgress](#loadprogress)`) => void` | -      |
-| onError {#property-onerror}               | 单次加载失败回调，接收本次请求的错误信息。                                                               | `(error: Error) => void`                           | -      |
-
----
-
-### ModelOptions {#modeloptions}
-
-#### 被以下类型扩展
-
-- [`TthreeConfig`](#tthreeconfig)
-
-#### 属性
-
-| 参数                                                    | 说明                                                                                                                        | 类型                                                                      | 默认值  |
-| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ------- |
-| draco {#property-draco}                                 | Draco 解码，设为 `{ enabled: true }` 后可加载 Draco 压缩模型；关闭后无需加载解码器，但无法解析这类模型。                    | [DracoConfig](#dracoconfig)                                               | 关闭    |
-| mergeMeshesByMaterial {#property-mergemeshesbymaterial} | 按材质合并网格，开启后可减少绘制调用；关闭后保留独立网格，方便逐个选取和修改。透明网格不合并，蒙皮或动画模型跳过此优化。    | `boolean`                                                                 | `true`  |
-| releaseGeometryCpu {#property-releasegeometrycpu}       | 静态几何数据的 CPU 副本释放，开启后将数据上传至 GPU 并释放副本，节省内存；关闭后保留副本，支持射线拾取和 WebGL 上下文恢复。 | `boolean`                                                                 | `false` |
-| onLoadStart {#property-onloadstart}                     | 资源加载开始回调，接收本批首个资源的地址。                                                                                  | `(url: string) => void`                                                   | -       |
-| onLoadProgress {#property-onloadprogress}               | 资源进度回调，按资源项数量统计，不包含网格优化和首帧绘制。                                                                  | `(progress: `[ModelLoadProgress](loaders.md#modelloadprogress)`) => void` | -       |
-| onProcessProgress {#property-onprocessprogress}         | 网格合并进度回调，按候选网格统计百分比（0～100）；跳过合并时不触发。                                                        | `(progress: number, url: string) => void`                                 | -       |
-| onLoadComplete {#property-onloadcomplete}               | 模型就绪回调，此时实例已创建，但尚未自动加入场景。                                                                          | `() => void`                                                              | -       |
-| onLoadError {#property-onloaderror}                     | 加载失败回调，接收资源地址和错误信息。`Tthree` 对每次模型加载失败只通知一次。                                               | `(url: string, error: Error) => void`                                     | -       |
-
----
-
-### TthreeConfig {#tthreeconfig}
-
-Tthree 应用初始化选项
-
-#### 继承
-
-- [`ModelOptions`](#modeloptions)
-
-#### 属性
-
-| 参数                                                                | 说明                                                                                                                                | 类型                                                                      | 默认值   |
-| ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | -------- |
-| container <Badge type="danger" text="必填" /> {#property-container} | 挂载画布的 DOM 元素。                                                                                                               | `HTMLElement`                                                             | -        |
-| draco {#property-draco-1}                                           | Draco 解码，设为 `{ enabled: true }` 后可加载 Draco 压缩模型；关闭后无需加载解码器，但无法解析这类模型。                            | [DracoConfig](#dracoconfig)                                               | 关闭     |
-| mergeMeshesByMaterial {#property-mergemeshesbymaterial-1}           | 按材质合并网格，开启后可减少绘制调用；关闭后保留独立网格，方便逐个选取和修改。透明网格不合并，蒙皮或动画模型跳过此优化。            | `boolean`                                                                 | `true`   |
-| releaseGeometryCpu {#property-releasegeometrycpu-1}                 | 静态几何数据的 CPU 副本释放，开启后将数据上传至 GPU 并释放副本，节省内存；关闭后保留副本，支持射线拾取和 WebGL 上下文恢复。         | `boolean`                                                                 | `false`  |
-| onLoadStart {#property-onloadstart-1}                               | 资源加载开始回调，接收本批首个资源的地址。                                                                                          | `(url: string) => void`                                                   | -        |
-| onLoadProgress {#property-onloadprogress-1}                         | 资源进度回调，按资源项数量统计，不包含网格优化和首帧绘制。                                                                          | `(progress: `[ModelLoadProgress](loaders.md#modelloadprogress)`) => void` | -        |
-| onProcessProgress {#property-onprocessprogress-1}                   | 网格合并进度回调，按候选网格统计百分比（0～100）；跳过合并时不触发。                                                                | `(progress: number, url: string) => void`                                 | -        |
-| onLoadComplete {#property-onloadcomplete-1}                         | 模型就绪回调，此时实例已创建，但尚未自动加入场景。                                                                                  | `() => void`                                                              | -        |
-| onLoadError {#property-onloaderror-1}                               | 加载失败回调，接收资源地址和错误信息。`Tthree` 对每次模型加载失败只通知一次。                                                       | `(url: string, error: Error) => void`                                     | -        |
-| pixelRatio {#property-pixelratio}                                   | 渲染像素比，可选 `1`、`1.5`、`2`。调高后细节更清晰；调低后可减轻 GPU 负担，但画面可能变模糊。                                       | `number`                                                                  | `1.5`    |
-| antialias {#property-antialias}                                     | 抗锯齿，开启后模型轮廓更平滑；关闭后可减少 GPU 开销，但斜边可能出现锯齿。仅对内置渲染器生效。                                       | `boolean`                                                                 | `true`   |
-| shadows {#property-shadows}                                         | 阴影贴图边长，可选 `1024`、`2048`、`4096`、`8192`。调高后阴影更精细；调低后可节省显存，但阴影边缘可能出现锯齿。实际尺寸受设备限制。 | `number`                                                                  | `4096`   |
-| gtao {#property-gtao}                                               | 环境光遮蔽，开启后画面静止时物体接触处的阴影更明显；关闭后可减少 GPU 开销，但空间层次感可能减弱。                                   | `boolean`                                                                 | `false`  |
-| interactionCulling {#property-interactionculling}                   | 交互裁剪，开启后移动相机时会临时隐藏小网格，可提升交互流畅度；关闭后保留细节，但复杂场景可能出现卡顿。                              | `boolean`                                                                 | `false`  |
-| environment {#property-environment}                                 | HDR 环境光照，开启后为模型提供环境光和反射；设为 `{ enabled: false }` 后跳过 HDR 加载，但金属表面可能变暗。                         | [EnvironmentConfig](#environmentconfig)                                   | 内置 HDR |
-| controls {#property-controls}                                       | 轨道控制器，开启后可旋转、缩放和平移视角；关闭后不响应这些操作。                                                                    | `boolean`                                                                 | `true`   |
-| camera {#property-camera}                                           | 透视相机，使用内置相机时，首个模型入景后自动取景；传入自定义相机时，默认保留原视角。                                                | `PerspectiveCamera`                                                       | -        |
-| renderer {#property-renderer}                                       | WebGL 渲染器，使用内置渲染器时，SDK 在销毁时释放资源；传入外部渲染器时，需自行释放。                                                | `WebGLRenderer`                                                           | -        |
-| helpers {#property-helpers}                                         | 调试辅助工具，开启后可显示 `grid`、`axes`、`light`、`shadow`、`camera` 等辅助图形；关闭后不显示辅助图形。                           | `readonly ("grid" ｜ "axes" ｜ "light" ｜ "shadow" ｜ "camera")[]`        | 关闭     |
-| performance {#property-performance}                                 | 性能监测，开启后可通过 `stats`、`panel` 查看运行指标；传入 `[]` 关闭后不显示面板，减少统计开销。                                    | `readonly ("stats" ｜ "panel")[]`                                         | 关闭     |
-| onVisibilityResume {#property-onvisibilityresume}                   | 页面恢复可见回调，用于同步最新业务状态，完成后自动重绘。 再次隐藏或停止时 signal 会中止，提交异步结果前请检查 signal.aborted。      | `(signal: AbortSignal) => void ｜ Promise<void>`                          | -        |
-
-## 类型
-
-### HelperType {#helpertype}
-
-> **HelperType** = _typeof_ [`HELPERS`](#helpers)\[`number`\]
-
----
-
-### PerformanceType {#performancetype}
-
-> **PerformanceType** = _typeof_ [`MONITORS`](#monitors)\[`number`\]
-
----
-
-### LoadStage {#loadstage}
-
-> **LoadStage** = `"loading"` \| `"processing"` \| `"preparing"` \| `"rendering"` \| `"complete"` \| `"error"`
-
-单次模型加载阶段；未自动入景时跳过 rendering。
-
----
-
-### SwitchModelOptions {#switchmodeloptions}
-
-> **SwitchModelOptions** = `Omit`\<[`LoadModelOptions`](#loadmodeloptions), `"autoAddToScene"`\>
-
-切换模型时始终自动入景，复用单模型的取景与进度配置。
-
----
-
-### LoadModelsOptions {#loadmodelsoptions}
-
-> **LoadModelsOptions** = `Pick`\<[`LoadModelOptions`](#loadmodeloptions), `"autoAddToScene"` \| `"fitCamera"` \| `"padding"`\>
-
-批量加载时对整批成功入景的模型统一取景。
-
-## 常量
-
-### PIXEL\_RATIO\_LEVELS {#pixel_ratio_levels}
-
-> `const` **PIXEL\_RATIO\_LEVELS**: readonly \[`1`, `1.5`, `2`\]
-
-支持的固定渲染像素比。
-
----
-
-### SHADOW\_MAP\_SIZE\_LEVELS {#shadow_map_size_levels}
-
-> `const` **SHADOW\_MAP\_SIZE\_LEVELS**: readonly \[`1024`, `2048`, `4096`, `8192`\]
-
----
-
-### HELPERS {#helpers}
-
-> `const` **HELPERS**: readonly \[`"grid"`, `"axes"`, `"light"`, `"shadow"`, `"camera"`\]
-
----
-
-### MONITORS {#monitors}
-
-> `const` **MONITORS**: readonly \[`"stats"`, `"panel"`\]
+| 名称                                              | 说明                                                                                                         | 参数                                          | 返回值 |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | --------------------------------------------- | ------ |
+| <a id="addframeupdater"></a>addFrameUpdater       | 注册帧更新回调。请先调用 init()，未初始化时抛出错误。动画结束后应移除回调；画面未变时可返回 false 跳过绘制。 | `updater: (dt: number, t: number) => unknown` | `this` |
+| <a id="removeframeupdater"></a>removeFrameUpdater | 移除帧更新回调                                                                                               | `updater: (dt: number, t: number) => void`    | `this` |
+| <a id="clearframeupdaters"></a>clearFrameUpdaters | 清空所有帧更新回调                                                                                           | -                                             | `this` |
+| <a id="adddisposer"></a>addDisposer               | 注册销毁时执行的清理函数，用于挂接扩展模块的释放逻辑                                                         | `disposer: () => void`                        | `this` |

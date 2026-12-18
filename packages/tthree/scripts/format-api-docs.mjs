@@ -3,7 +3,7 @@
  * 将 TypeDoc Markdown 整理为接近 Ant Design 组件 API 的展示风格，
  * 并避免 VitePress/Vue 把类型中的 <> 解析成 HTML 标签。
  */
-import { readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -11,6 +11,17 @@ const apiDir = path.resolve(
     path.dirname(fileURLToPath(import.meta.url)),
     "../docs/api",
 );
+
+const rawDir = path.resolve(apiDir, "../../node_modules/.cache/tthree-api");
+
+const methodGroups = {
+    生命周期: ["init", "start", "stop", "getIsRunning", "dispose"],
+    模型管理: ["loadModel", "loadModels", "switchModel", "removeModel", "clearModels"],
+    场景管理: ["addMesh", "removeMesh", "getContainer", "getContainerSize"],
+    相机控制: ["fitCameraToObject", "resetCamera"],
+    渲染控制: ["invalidate", "afterNextRender", "updateShadows", "setPixelRatio"],
+    动画与扩展: ["addFrameUpdater", "removeFrameUpdater", "clearFrameUpdaters", "addDisposer"],
+};
 
 const SECTION_RE =
     /(?:^|\n)(#### (?:Methods|Accessors|Constructors|Properties)\n)([\s\S]*?)(?=\n#### |\n### |\n## |$)/g;
@@ -191,7 +202,7 @@ function toMethodTable(heading, members) {
     const rows = members
         .map((member) => {
             const { description } = extractDefault(member.description);
-            return `| ${member.name} {#${member.id}} | ${escapeCell(description)} | ${formatTypeCell(member.params)} | ${formatTypeCell(member.returns)} |`;
+            return `| <a id="${member.id}"></a>${member.name} | ${escapeCell(description)} | ${formatTypeCell(member.params)} | ${formatTypeCell(member.returns)} |`;
         })
         .join("\n");
 
@@ -211,7 +222,7 @@ function toAccessorTable(members) {
     const rows = members
         .map((member) => {
             const { description } = extractDefault(member.description);
-            return `| ${member.name} {#${member.id}} | ${escapeCell(description)} | ${formatTypeCell(member.returns)} |`;
+            return `| <a id="${member.id}"></a>${member.name} | ${escapeCell(description)} | ${formatTypeCell(member.returns)} |`;
         })
         .join("\n");
     return `#### 访问器\n\n| 名称 | 说明 | 类型 |\n| --- | --- | --- |\n${rows}\n`;
@@ -259,8 +270,8 @@ function formatPropertyTables(source) {
                     const optional = prop.endsWith("?");
                     const label = isConfig ? prop.replace(/\?$/, "") : prop;
                     const badge = isConfig && !optional ? ' <Badge type="danger" text="必填" />' : "";
-                    const anchor = name.match(/^<a id="([^"]+)"/u)?.[1];
-                    const nameCell = `${label}${badge}${anchor ? ` {#${anchor}}` : ""}`;
+
+                    const nameCell = `${label}${badge}`;
                     const [type, description] = cells.slice(-2);
                     const extracted = extractDefault(description, type);
                     const def = /^(true|false|\d+(?:\.\d+)?)$/.test(extracted.defaultValue)
@@ -280,73 +291,91 @@ function formatPropertyTables(source) {
     );
 }
 
-function compactMemberSections(source) {
-    return source.replace(SECTION_RE, (full, heading, body) => {
-        const kind = heading.match(/#### (\w+)/)?.[1];
-        if (kind === "Properties") return full;
+// 只读取 TypeDoc 的顶层声明，避免把加载器类和模块索引发布到站点。
+function declarations(source) {
+    const blocks = new Map();
+    for (const [, id, body] of source.matchAll(/^### [^\n]+ \{#([\w-]+)\}\n([\s\S]*?)(?=^#{2,3} |(?![\s\S]))/gm)) {
+        blocks.set(id, body.trim());
+    }
+    return blocks;
+}
 
-        if (!body.includes("#####")) {
-            if (kind === "Methods") return full.replace("#### Methods", "#### 方法");
-            if (kind === "Accessors")
-                return full.replace("#### Accessors", "#### 访问器");
-            if (kind === "Constructors")
-                return full.replace("#### Constructors", "#### 构造函数");
-            return full;
-        }
-
-        const memberChunks = body.match(
-            /#####[\s\S]*?(?=\n##### |\n#### |\n### |\n## |$)/g,
-        );
-        if (!memberChunks?.length) return full;
-
-        const members = [];
-        for (const chunk of memberChunks) {
-            const member = extractMember(`${chunk.trim()}\n`);
-            if (member) members.push(member);
-        }
-        if (!members.length) return full;
-
-        const prefix = full.startsWith("\n") ? "\n" : "";
-        if (kind === "Accessors") return prefix + toAccessorTable(members);
-        if (kind === "Constructors")
-            return prefix + toMethodTable("构造函数", members);
-        return prefix + toMethodTable("方法", members);
+function members(body) {
+    return body.trim().split(/\n(?=##### )/).map((chunk) => {
+        const member = extractMember(`${chunk.trim()}\n`);
+        if (!member) throw new Error(`无法解析成员：${chunk.split("\n")[0]}`);
+        return member;
     });
 }
 
-function stripHtmlAnchors(source) {
-    return source.replace(/<a id="([^"]+)"><\/a>\s*/g, "");
+function classPage(source) {
+    const sections = new Map();
+    for (const [, heading, body] of source.matchAll(SECTION_RE)) {
+        sections.set(heading.trim(), members(body));
+    }
+    const methods = new Map(sections.get("#### Methods").map((item) => [item.name, item]));
+    const parts = [
+        "# Tthree",
+        source.split(/^#### Methods/m)[0].replace("#### Example", "## 基本使用"),
+        toMethodTable("构造函数", sections.get("#### Constructors")),
+        toAccessorTable(sections.get("#### Accessors")).replace("#### 访问器", "#### 实例属性"),
+    ];
+    for (const [title, names] of Object.entries(methodGroups)) {
+        const group = names.map((name) => {
+            const method = methods.get(name);
+            if (!method) throw new Error(`找不到公开方法：${name}`);
+            methods.delete(name);
+            return method;
+        });
+        parts.push(toMethodTable(title, group));
+    }
+    if (methods.size) throw new Error(`未分类的公开方法：${[...methods.keys()]}`);
+    return parts.join("\n\n").replace(/^####/gm, "##");
 }
 
-function localizeStructure(source) {
-    return source
-        .replace(/^# index\s*$/m, "# API")
-        .replace(/^## Classes\s*$/m, "## 类")
-        .replace(/^## Interfaces\s*$/m, "## 配置项")
-        .replace(/^## Type Aliases\s*$/m, "## 类型")
-        .replace(/^## Variables\s*$/m, "## 常量")
-        .replace(/^#### Example\s*$/gm, "#### 代码演示")
-        .replace(/^#### Extended by\s*$/gm, "#### 被以下类型扩展")
-        .replace(/^#### Extends\s*$/gm, "#### 继承")
-        .replace(/^##### Examples\s*$/gm, "##### 代码演示")
-        .replace(/^## 使用示例\s*$/gm, "#### 代码演示");
+function referencePage(title, names) {
+    const parts = [`# ${title}`];
+    for (const name of names) {
+        const id = name.toLowerCase();
+        const body = blocks.get(id);
+        if (!body) throw new Error(`找不到类型：${name}`);
+        const source = `\n### ${name} {#${id}}\n\n${body}\n`;
+        parts.push(formatPropertyTables(source)
+            .replace(SECTION_RE, (full, heading, content) => heading.trim() === "#### Methods"
+                ? `\n${toMethodTable("方法", members(content))}` : full)
+            .replace(/^#### Properties\n/gm, "")
+            .replace(/^#### Extended by/gm, "#### 被以下类型扩展")
+            .replace(/^#### Extends/gm, "#### 继承")
+            .replace(/^###/gm, "##"));
+    }
+    return parts.join("\n\n");
 }
 
-function formatMarkdown(source) {
-    let result = compactMemberSections(source);
-    result = formatPropertyTables(result);
-    result = stripHtmlAnchors(result);
-    result = localizeStructure(result);
-    result = result.replaceAll("#### Properties", "#### 属性");
-    return result;
+const blocks = declarations(await readFile(path.join(rawDir, "index.md"), "utf8"));
+const loaders = declarations(await readFile(path.join(rawDir, "loaders.md"), "utf8"));
+const results = ["ModelLoadProgress", "ModelLoadResult", "ModelResource"];
+for (const name of results) {
+    const id = name.toLowerCase();
+    blocks.set(id, loaders.get(id));
 }
+const config = ["TthreeConfig", "ModelOptions", "EnvironmentConfig", "DracoConfig"];
+const types = ["LoadModelOptions", "LoadModelsOptions", "SwitchModelOptions", "LoadProgress", "LoadStage", ...results, "HelperType", "PerformanceType", "HELPERS", "MONITORS", "PIXEL_RATIO_LEVELS", "SHADOW_MAP_SIZE_LEVELS"];
+const pages = {
+    index: classPage(blocks.get("tthree")),
+    config: referencePage("构造配置", config),
+    types: referencePage("类型参考", types),
+};
 
-const files = (await readdir(apiDir))
-    .filter((name) => name.endsWith(".md") && name !== "README.md")
-    .map((name) => path.join(apiDir, name));
-
-for (const file of files) {
-    const before = await readFile(file, "utf8");
-    const after = formatMarkdown(before);
-    if (after !== before) await writeFile(file, after);
+// 拆页后按锚点重定向类型链接，保留页内成员链接。
+const targets = new Map();
+for (const [file, source] of Object.entries(pages)) {
+    for (const [, id] of source.matchAll(/^## .*\{#([\w-]+)\}/gm)) targets.set(id, file);
+}
+await mkdir(apiDir, { recursive: true });
+for (const [file, source] of Object.entries(pages)) {
+    const markdown = source.replace(/\]\((?:loaders\.md|index\.md)?#([\w-]+)\)/g, (_, id) => {
+        const target = targets.get(id);
+        return `](${target && target !== file ? `${target}.md` : ""}#${id})`;
+    });
+    await writeFile(path.join(apiDir, `${file}.md`), markdown);
 }
