@@ -5,13 +5,10 @@
 ## 加载单个模型
 
 ```typescript
-const result = await app.loadModel("/park.glb", {
+const result = await app.loadModel("/model.glb", {
     onProgress: ({ stage, progress }) => console.log(stage, progress),
     onError: (error) => console.error(error.message),
 });
-if (result) {
-    app.fitCameraToObject(result.model);
-}
 ```
 
 `loadModel()` 会追加模型，失败时返回 `null`。默认入景时，Promise 返回表示模型已就绪，不代表画面已绘制。需要在首帧提交后隐藏进度条时，请判断 [加载进度](/api/types#loadprogress) 的 `stage` 是否为 `complete`，并在失败时处理 `error`。
@@ -19,6 +16,8 @@ if (result) {
 使用 Draco 压缩模型时，在创建实例时配置 `draco: { enabled: true }`。使用本地解码器还需设置 `decoderPath`，仅指定目录不会启用解码。
 
 ## 批量加载与取景
+
+以下示例中的建筑、道路和厂房文件需换成自己的模型地址。
 
 ```typescript
 const models = await app.loadModels(["/building.glb", "/road.glb"]);
@@ -36,6 +35,26 @@ await app.switchModel("/factory.glb");
 ```
 
 `switchModel()` 先移除已入景模型，再加载目标模型，保留渲染器和 `addMesh()` 添加的网格。连续切换时只有最后一次请求能入景，失败时不会恢复旧模型。
+
+## 添加自定义网格
+
+通过 `app.scene`、`app.camera`、`app.renderer` 和 `app.controls` 访问原生对象。下面的立方体由应用创建，切换模型时仍会保留。
+
+```typescript
+import { BoxGeometry, Mesh, MeshNormalMaterial } from "three";
+
+const mesh = new Mesh(new BoxGeometry(), new MeshNormalMaterial());
+app.addMesh(mesh);
+app.addFrameUpdater((delta) => {
+    mesh.rotation.y += delta;
+});
+app.addDisposer(() => {
+    mesh.geometry.dispose();
+    mesh.material.dispose();
+});
+```
+
+`app.removeMesh()` 不释放资源。仅在不再共享时销毁自定义几何体、材质和纹理。参阅[动画与扩展](/api/#动画与扩展)。
 
 ## 移除与释放
 

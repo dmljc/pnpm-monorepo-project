@@ -26,7 +26,7 @@ import { validateOptions } from "../config/validators";
  * 负责应用的创建、初始化、渲染循环、模型加载与销毁。
  *
  * @example
- * 在页面中准备一个有高度的 `#canvas` 容器，并将模型放在 `public/park.glb`。
+ * 在页面中准备一个有高度的 `#canvas` 容器，并将模型放在 `public/model.glb`。
  *
  * ```typescript
  * import { Tthree } from "tthree";
@@ -39,12 +39,12 @@ import { validateOptions } from "../config/validators";
  * });
  * app.init();
  *
- * await app.loadModel("/park.glb", {
+ * await app.loadModel("/model.glb", {
  *     onProgress: ({ stage, progress }) => console.log(stage, `${progress}%`),
  * });
  *
  * // 组件卸载或不再使用场景时释放资源
- * // app.dispose();
+ * app.dispose();
  * ```
  */
 export class Tthree {
@@ -141,9 +141,9 @@ export class Tthree {
     }
 
     /**
-     * 初始化应用
+     * 初始化场景、相机、渲染器和控制器，并启动渲染循环。
      *
-     * 请在容器挂载后主动调用，创建场景、相机、渲染器与控制器并启动渲染循环。重复调用不会重新初始化；暂停后请用 start() 恢复。初始化失败会释放资源并抛出原始错误，销毁后不能再次初始化。
+     * 请在容器挂载后调用。重复调用不会重新初始化；暂停后请用 start() 恢复。初始化失败会释放资源并抛出原始错误，销毁后不能再次初始化。
      *
      * @returns this，支持链式调用
      */
@@ -328,7 +328,7 @@ export class Tthree {
     }
 
     /**
-     * 获取容器尺寸
+     * 获取容器宽度和高度（像素）。
      *
      * @returns 容器的宽度和高度（像素）
      */
@@ -365,7 +365,7 @@ export class Tthree {
     }
 
     /**
-     * 加载 GLTF/GLB 模型
+     * 加载单个 GLB 或 glTF 模型，默认追加到场景。
      *
      * 请先调用 init()，否则 Promise 将被拒绝。模型加载失败时返回 null。
      *
@@ -456,7 +456,7 @@ export class Tthree {
     }
 
     /**
-     * 批量加载多个模型
+     * 批量加载模型，按输入顺序返回成功项。
      *
      * 请先调用 init()，否则 Promise 将被拒绝。部分失败不影响其余模型；成功项可按需自动入景。
      *

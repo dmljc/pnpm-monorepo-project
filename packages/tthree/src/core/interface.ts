@@ -15,7 +15,7 @@ export interface DracoConfig {
 }
 
 export interface EnvironmentConfig {
-    /** HDR 环境光照，开启后加载贴图用于照明和反射；关闭后跳过加载，默认 `true`。 */
+    /** HDR 环境光照。开启后加载贴图用于照明和反射；关闭后跳过加载，默认 `true`。 */
     enabled?: boolean;
     /** HDR 贴图地址，传入自定义地址可替换内置环境，默认使用内置天空。 */
     url?: string;
@@ -65,11 +65,11 @@ export type LoadModelsOptions = Pick<
 >;
 
 export interface ModelOptions {
-    /** Draco 解码，设为 `{ enabled: true }` 后可加载 Draco 压缩模型；关闭后无需加载解码器，但无法解析这类模型，默认关闭。 */
+    /** Draco 压缩模型解码。设为 `{ enabled: true }` 后可加载 Draco 压缩模型；关闭后无需加载解码器，但无法解析这类模型，默认关闭。 */
     draco?: DracoConfig;
-    /** 按材质合并网格，开启后可减少绘制调用；关闭后保留独立网格，方便逐个选取和修改。透明网格不合并，蒙皮或动画模型跳过此优化，默认 `true`。 */
+    /** 按材质合并静态网格。开启后可减少绘制调用；关闭后保留独立网格，方便逐个选取和修改。透明网格不合并，蒙皮或动画模型跳过此优化，默认 `true`。 */
     mergeMeshesByMaterial?: boolean;
-    /** 静态几何数据的 CPU 副本释放，开启后将数据上传至 GPU 并释放副本，节省内存；关闭后保留副本，支持射线拾取和 WebGL 上下文恢复，默认 `false`。 */
+    /** 上传后释放静态几何数据的 CPU 副本。开启后将数据上传至 GPU 并释放副本，节省内存；关闭后保留副本，支持射线拾取和 WebGL 上下文恢复，默认 `false`。 */
     releaseGeometryCpu?: boolean;
     /** 资源加载开始回调，接收本批首个资源的地址。 */
     onLoadStart?: (url: string) => void;
@@ -89,25 +89,25 @@ export interface TthreeConfig extends ModelOptions {
     container: HTMLElement;
     /** 渲染像素比，可选 `1`、`1.5`、`2`。调高后细节更清晰；调低后可减轻 GPU 负担，但画面可能变模糊，默认 `1.5`。 */
     pixelRatio?: number;
-    /** 抗锯齿，开启后模型轮廓更平滑；关闭后可减少 GPU 开销，但斜边可能出现锯齿。仅对内置渲染器生效，默认 `true`。 */
+    /** 多重采样抗锯齿。开启后模型轮廓更平滑；关闭后可减少 GPU 开销，但斜边可能出现锯齿。仅对内置渲染器生效，默认 `true`。 */
     antialias?: boolean;
     /** 阴影贴图边长，可选 `1024`、`2048`、`4096`、`8192`。调高后阴影更精细；调低后可节省显存，但阴影边缘可能出现锯齿。实际尺寸受设备限制，默认 `4096`。 */
     shadows?: number;
-    /** 环境光遮蔽，开启后画面静止时物体接触处的阴影更明显；关闭后可减少 GPU 开销，但空间层次感可能减弱，默认 `false`。 */
+    /** 静止时启用环境光遮蔽。开启后画面静止时物体接触处的阴影更明显；关闭后可减少 GPU 开销，但空间层次感可能减弱，默认 `false`。 */
     gtao?: boolean;
-    /** 交互裁剪，开启后移动相机时会临时隐藏小网格，可提升交互流畅度；关闭后保留细节，但复杂场景可能出现卡顿，默认 `false`。 */
+    /** 移动相机时临时隐藏小网格。开启后可提升交互流畅度；关闭后保留细节，但复杂场景可能出现卡顿，默认 `false`。 */
     interactionCulling?: boolean;
-    /** HDR 环境光照，开启后为模型提供环境光和反射；设为 `{ enabled: false }` 后跳过 HDR 加载，但金属表面可能变暗，默认使用内置 HDR。 */
+    /** HDR 环境光照。开启后为模型提供环境光和反射；设为 `{ enabled: false }` 后跳过 HDR 加载，但金属表面可能变暗，默认使用内置 HDR。 */
     environment?: EnvironmentConfig;
-    /** 轨道控制器，开启后可旋转、缩放和平移视角；关闭后不响应这些操作，默认 `true`。 */
+    /** 轨道控制器。开启后可旋转、缩放和平移视角；关闭后不响应这些操作，默认 `true`。 */
     controls?: boolean;
-    /** 透视相机，使用内置相机时，首个模型入景后自动取景；传入自定义相机时，默认保留原视角。 */
+    /** 自定义透视相机。使用内置相机时，首个模型入景后自动取景；传入自定义相机时，默认保留原视角。 */
     camera?: PerspectiveCamera;
-    /** WebGL 渲染器，使用内置渲染器时，SDK 在销毁时释放资源；传入外部渲染器时，需自行释放。 */
+    /** 自定义 WebGL 渲染器。使用内置渲染器时，SDK 在销毁时释放资源；传入外部渲染器时，需自行释放。 */
     renderer?: WebGLRenderer;
-    /** 调试辅助工具，开启后可显示 `grid`、`axes`、`light`、`shadow`、`camera` 等辅助图形；关闭后不显示辅助图形，默认关闭。 */
+    /** 调试辅助工具。开启后可显示 `grid`、`axes`、`light`、`shadow`、`camera` 等辅助图形；关闭后不显示辅助图形，默认关闭。 */
     helpers?: readonly HelperType[];
-    /** 性能监测，开启后可通过 `stats`、`panel` 查看运行指标；传入 `[]` 关闭后不显示面板，减少统计开销，默认关闭。 */
+    /** 性能监测面板。开启后可通过 `stats`、`panel` 查看运行指标；传入 `[]` 关闭后不显示面板，减少统计开销，默认关闭。 */
     performance?: readonly PerformanceType[];
     /**
      * 页面恢复可见回调，用于同步最新业务状态，完成后自动重绘。

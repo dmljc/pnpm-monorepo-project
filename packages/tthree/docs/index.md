@@ -7,7 +7,7 @@ hero:
     tagline: 通过一个 Tthree 实例管理场景、相机、模型和渲染循环。
     actions:
         - theme: brand
-          text: 快速开始
+          text: 快速上手
           link: /guide/getting-started
         - theme: alt
           text: API 参考

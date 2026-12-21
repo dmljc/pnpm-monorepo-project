@@ -13,24 +13,25 @@ export default defineConfig({
         ],
         sidebar: {
             "/guide/": [
-                    {
-                        text: "使用指南",
-                        items: [
-                            { text: "快速开始", link: "/guide/getting-started" },
-                            { text: "模型加载与切换", link: "/guide/models" },
-                            { text: "画质与性能", link: "/guide/performance" },
-                        ],
-                    },
+                {
+                    text: "使用指南",
+                    items: [
+                        { text: "快速上手", link: "/guide/getting-started" },
+                        { text: "模型加载与切换", link: "/guide/models" },
+                        { text: "画质与性能", link: "/guide/performance" },
+                        { text: "常见问题", link: "/guide/faq" },
+                    ],
+                },
             ],
             "/api/": [
-                    {
-                        text: "API 参考",
-                        items: [
-                            { text: "Tthree", link: "/api/" },
-                            { text: "构造配置", link: "/api/config" },
-                            { text: "类型参考", link: "/api/types" },
-                        ],
-                    },
+                {
+                    text: "API 参考",
+                    items: [
+                        { text: "Tthree", link: "/api/" },
+                        { text: "构造配置", link: "/api/config" },
+                        { text: "类型参考", link: "/api/types" },
+                    ],
+                },
             ],
         },
 

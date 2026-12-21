@@ -22,6 +22,8 @@ app.init();
 
 ## 调整画质
 
+参阅[构造配置](/api/config#tthreeconfig)和[渲染控制](/api/#渲染控制)。每次只改一个设置，在相同视角和窗口尺寸下比较。
+
 - 用 `app.setPixelRatio(1)` 降低实际渲染尺寸，观察帧率和清晰度的变化。抗锯齿和阴影分辨率在构造时设置。
 - `interactionCulling` 可在相机移动时临时隐藏小网格。需要逐个选取和修改网格时，可设置 `mergeMeshesByMaterial: false` 保留独立网格。
 - 默认保留 CPU 几何副本。仅在无需射线拾取、跨渲染器复用或上下文恢复的纯展示场景中考虑 `releaseGeometryCpu: true`。

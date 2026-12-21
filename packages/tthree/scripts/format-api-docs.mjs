@@ -189,28 +189,39 @@ function extractMember(raw) {
                 .filter(Boolean),
         ).replace(/\|/g, "\\|") || "-";
 
+    const parsed = splitSignature(signature);
+    if (parsed.returns === "object") {
+        const fields = [...rest.matchAll(/^\| `([^`]+)` \| `([^`]+)` \|$/gm)];
+        if (fields.length) {
+            parsed.returns = `{ ${fields.map(([, key, type]) => `${key}: ${type}`).join("; ")} }`;
+        }
+    }
     return {
         id,
-        signature,
         description,
         example: exampleMatch?.[0],
-        ...splitSignature(signature),
+        ...parsed,
     };
 }
 
 function toMethodTable(heading, members) {
-    const rows = members
-        .map((member) => {
-            const { description } = extractDefault(member.description);
-            return `| <a id="${member.id}"></a>${member.name} | ${escapeCell(description)} | ${formatTypeCell(member.params)} | ${formatTypeCell(member.returns)} |`;
-        })
-        .join("\n");
-
-    let output = `#### ${heading}\n\n| 名称 | 说明 | 参数 | 返回值 |\n| --- | --- | --- | --- |\n${rows}\n`;
+    const notes = [];
+    const rows = members.map((member) => {
+        const { id, name, params, returns, description } = member;
+        const [summary, ...details] = description.split(/(?<=。)/);
+        if (details.length) {
+            notes.push(`- \`${name}\`：${details.join("").trim()}`);
+        }
+        const prefix = name.startsWith("new ") ? "new " : "";
+        const type = `${prefix}(${params === "-" ? "" : params}) => ${returns}`;
+        return `| <a id="${id}"></a>${name} | ${escapeCell(summary)} | ${formatTypeCell(type)} |`;
+    });
+    let output = `#### ${heading}\n\n| 名称 | 说明 | 类型 |\n| --- | --- | --- |\n${rows.join("\n")}\n`;
+    if (notes.length) output += `\n${notes.join("\n")}\n`;
 
     const examples = members.filter((member) => member.example);
     if (examples.length) {
-        output += `\n##### 代码演示\n\n`;
+        output += `\n##### ${heading}示例\n\n`;
         for (const member of examples) {
             output += `###### ${member.name}\n\n${member.example.replace(/^###### Example\n\n/, "")}\n\n`;
         }
@@ -225,7 +236,7 @@ function toAccessorTable(members) {
             return `| <a id="${member.id}"></a>${member.name} | ${escapeCell(description)} | ${formatTypeCell(member.returns)} |`;
         })
         .join("\n");
-    return `#### 访问器\n\n| 名称 | 说明 | 类型 |\n| --- | --- | --- |\n${rows}\n`;
+    return `#### 实例属性\n\n以下属性通过只读访问器提供。请在初始化后访问场景、相机等原生对象。修改对象后可调用 [invalidate()](#invalidate) 请求重绘。\n\n| 名称 | 说明 | 类型 |\n| --- | --- | --- |\n${rows}\n`;
 }
 
 function parsePipeRow(line) {
@@ -259,6 +270,7 @@ function formatPropertyTables(source) {
         (_full, _header, body, offset) => {
             const heading = source.lastIndexOf("\n### ", offset);
             const isConfig = /^\n### \w+(?:Config|Options)\b/.test(source.slice(heading, offset));
+            const notes = [];
             const rows = body
                 .trimEnd()
                 .split("\n")
@@ -274,19 +286,21 @@ function formatPropertyTables(source) {
                     const nameCell = `${label}${badge}`;
                     const [type, description] = cells.slice(-2);
                     const extracted = extractDefault(description, type);
+                    const [summary, ...details] = extracted.description.split(/(?<=。)/);
+                    if (details.length) notes.push(`- \`${label}\`：${details.join("").trim()}`);
                     const def = /^(true|false|\d+(?:\.\d+)?)$/.test(extracted.defaultValue)
                         ? `\`${extracted.defaultValue}\``
                         : extracted.defaultValue;
                     return {
                         optional,
-                        row: `| ${nameCell} | ${extracted.description} | ${formatTypeCell(type)} | ${def} |`,
+                        row: `| ${nameCell} | ${summary} | ${formatTypeCell(type)} | ${def} |`,
                     };
                 })
                 .sort((a, b) => isConfig ? Number(a.optional) - Number(b.optional) : 0)
                 .map(({ row }) => row)
                 .join("\n");
 
-            return `| 参数 | 说明 | 类型 | 默认值 |\n| --- | --- | --- | --- |\n${rows}\n`;
+            return `| 参数 | 说明 | 类型 | 默认值 |\n| --- | --- | --- | --- |\n${rows}\n\n${notes.join("\n")}\n`;
         },
     );
 }
@@ -316,9 +330,14 @@ function classPage(source) {
     const methods = new Map(sections.get("#### Methods").map((item) => [item.name, item]));
     const parts = [
         "# Tthree",
-        source.split(/^#### Methods/m)[0].replace("#### Example", "## 基本使用"),
+        source.split(/^#### Example/m)[0],
+        "## 何时使用",
+        "需要展示 glTF 模型、在同一画布切换模型，或为已有 Three.js 网格统一管理相机和渲染循环时，可以使用 Tthree。需要自行接管整个渲染循环时，请直接使用 Three.js。",
+        "## 代码演示",
+        "<a href=\"/model.glb\" download=\"model.glb\">下载示例模型</a> · [快速上手](../guide/getting-started.md) · [模型切换](../guide/models.md#在同一画布切换模型) · [常见问题](../guide/faq.md)",
+        source.split(/^#### Example/m)[1].split(/^#### Methods/m)[0],
         toMethodTable("构造函数", sections.get("#### Constructors")),
-        toAccessorTable(sections.get("#### Accessors")).replace("#### 访问器", "#### 实例属性"),
+        toAccessorTable(sections.get("#### Accessors")),
     ];
     for (const [title, names] of Object.entries(methodGroups)) {
         const group = names.map((name) => {

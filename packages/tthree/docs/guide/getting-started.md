@@ -1,98 +1,131 @@
-# 快速开始
+# 快速上手
 
-用 Tthree 在网页中显示一个可以拖动查看的 3D 模型。
+用 Tthree 加载一栋小房子，拖动鼠标旋转视角，滚动滚轮放大或缩小模型。
 
-## 安装
+## 环境准备
+
+以下示例使用 Vite 的原生 TypeScript 模板和支持 WebGL 2 的浏览器。已有项目可直接从安装依赖开始。本仓库的 `apps/dashboard` 已通过工作区引用 Tthree，可直接参考它的依赖配置。
+
+若要独立运行下面的示例，先安装适用于当前 Vite 版本的 Node.js 和 pnpm。在本仓库根目录执行：
+
+```bash
+pnpm install
+cd packages/tthree
+pnpm pack
+```
+
+在仓库外新建示例项目：
+
+```bash
+pnpm create vite tthree-demo --template vanilla-ts
+cd tthree-demo
+```
+
+## 第一个例子
+
+### 1. 安装依赖
+
+将刚才生成的 `tthree-*.tgz` 复制到 `tthree-demo` 根目录并重命名为 `tthree.tgz`，再选择一种包管理器安装：
 
 ::: code-group
 
 ```bash [pnpm]
-pnpm add tthree three@^0.187.0
+pnpm add ./tthree.tgz three@^0.187.0
 pnpm add -D @types/three@^0.187.0
 ```
 
 ```bash [npm]
-npm install tthree three@^0.187.0
+npm install ./tthree.tgz three@^0.187.0
 npm install -D @types/three@^0.187.0
 ```
 
 ```bash [yarn]
-yarn add tthree three@^0.187.0
+yarn add ./tthree.tgz three@^0.187.0
 yarn add -D @types/three@^0.187.0
 ```
 
 :::
 
-## 基本使用
+### 2. 准备模型
 
-先在页面中添加一个有高度的容器：
+<a href="/model.glb" download="model.glb">下载示例模型 model.glb</a>，保存到项目的 `public/model.glb`。Vite 会把 `public` 目录中的文件放在站点根路径，因此加载地址是 `/model.glb`。
+
+### 3. 创建容器
+
+在 `index.html` 中，将默认的 `<div id="app"></div>` 替换为下面的容器。保留原有的 `src/main.ts` 模块入口。
 
 ```html
 <div id="canvas" style="height: 480px"></div>
 ```
 
-以 Vite 为例，把模型放到 `public/park.glb`。
+### 4. 初始化并加载模型
+
+将 `src/main.ts` 的内容替换为：
 
 ```typescript
 import { Tthree } from "tthree";
 
-// 1. 获取画布容器
-const container = document.getElementById("canvas")!;
-
-// 2. 创建实例
 const app = new Tthree({
-    container,
-    // environment: { url: "/sky.hdr", background: true },
-    // performance: ["stats", "panel"],
+    container: document.getElementById("canvas")!,
 });
 
-// 3. 初始化场景并启动渲染
-app.init(); // 此时 app.isInitialized 为 true
-
-// 4. 加载模型并自动调整视角
-const result = await app.loadModel("/park.glb", {
-    onProgress: ({ progress, stage }) => {
-        // stage 为 complete 或 error 时，可隐藏进度条
-        console.log(stage, `${progress}%`);
-    },
-});
-if (!result) console.warn("模型加载失败，请检查模型地址");
+app.init();
+await app.loadModel("/model.glb");
 ```
 
-## 暂停与销毁
+运行 `pnpm dev`（或 `npm run dev`、`yarn dev`），打开终端显示的本地地址。相机会自动对准小房子。若画面为空，请检查[容器和模型路径](./faq.md#blank)。
 
-暂时离开视图时，用 `app.stop()` 暂停渲染，返回时调用 `app.start()`。组件卸载、不再使用场景时释放资源：
+## 进一步使用
+
+在上面的代码中分别尝试以下改动，不需要创建第二个实例。
+
+### 监听加载进度
+
+```diff
+- await app.loadModel("/model.glb");
++ await app.loadModel("/model.glb", {
++     onProgress: ({ stage, progress }) => console.log(stage, `${progress}%`),
++     onError: (error) => console.error(error.message),
++ });
+```
+
+模型默认加入场景。等到 `stage` 为 `complete` 再隐藏进度条；失败时在 `onError` 中提示用户。详见[模型加载与切换](./models.md)。
+
+### 恢复视角
+
+在加载代码之后添加以下监听器。拖动视角后，双击画布回到初始视角。
+
+```typescript
+const container = app.getContainer();
+const reset = () => app.resetCamera();
+container.addEventListener("dblclick", reset);
+app.addDisposer(() => container.removeEventListener("dblclick", reset));
+```
+
+### 开启性能监测
+
+```diff
+  const app = new Tthree({
+      container: document.getElementById("canvas")!,
++     performance: ["stats", "panel"],
+  });
+```
+
+持续旋转模型时观察帧率和绘制次数。静止时跳过绘制是正常行为，详见[画质与性能](./performance.md)。
+
+## 销毁应用
+
+仅在组件卸载或不再使用场景时调用，**不要直接接在加载代码后面**：
 
 ```typescript
 app.dispose();
 ```
 
-销毁后不能再次初始化。重新挂载时请创建新的 `Tthree` 实例。
-
-## 扩展场景
-
-初始化后，可通过 `app.scene`、`app.camera`、`app.renderer` 和 `app.controls` 访问 Three.js 原生对象。下面的示例在已有场景中添加一个旋转的立方体：
-
-```typescript
-import { BoxGeometry, Mesh, MeshNormalMaterial } from "three";
-
-const mesh = new Mesh(new BoxGeometry(), new MeshNormalMaterial());
-app.addMesh(mesh);
-app.addFrameUpdater((delta) => {
-    mesh.rotation.y += delta;
-});
-
-// 仅释放这个网格独占的资源。
-app.addDisposer(() => {
-    mesh.geometry.dispose();
-    mesh.material.dispose();
-});
-```
-
-`removeMesh()` 只移除网格。调用 `app.dispose()` 时，应用会停止渲染并执行已注册的清理函数。外部传入的渲染器仍由调用方释放。
+如果只是暂停渲染，用 `app.stop()` 和 `app.start()`；销毁后的实例不能重新初始化。
 
 ## 下一步
 
 - [模型加载与切换](./models.md)：追加模型、批量取景或替换当前模型。
 - [画质与性能](./performance.md)：设置画质、按需重绘和查看资源占用。
 - [Tthree 实例 API](/api/) · [构造配置](/api/config) · [类型参考](/api/types)
+- [常见问题](./faq.md)：排查空白画面、进度停顿和资源释放问题。
